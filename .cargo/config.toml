@@ -24,11 +24,20 @@ ui-lint = "test -p olo-kit -p olo-preferences -p olo-diskbackup-app --features o
 # checking a crate in parallel, as code generation already is. A release
 # compile of olo-kit is code generation's: 30 s either way, measured;
 # what it shortens is the front end's share, most of a dev or check build.
+#
+# And the debug sections compressed with zlib by mold (2026-12-11): Olo's
+# crates keep their line tables in the executable ([profile.*] in
+# Cargo.toml), and they were most of every app's size. olo-preferences
+# went from 383 MB to 191 MB, and the 53 apps of a release build from
+# 9.1 GB to about half, on a 75 GiB disk that a build had filled. A panic's
+# backtrace still names file and line: std reads zlib sections (checked
+# with RUST_BACKTRACE=1 on a build linked this way). zstd saved 6 MB more
+# on that app, not worth depending on a reader that knows zstd.
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-Clinker-features=-lld", "-Clink-arg=-fuse-ld=mold", "-Zthreads=8"]
+rustflags = ["-Clinker-features=-lld", "-Clink-arg=-fuse-ld=mold", "-Clink-arg=-Wl,--compress-debug-sections=zlib", "-Zthreads=8"]
 
 [target.aarch64-unknown-linux-gnu]
-rustflags = ["-Clink-arg=-fuse-ld=mold", "-Zthreads=8"]
+rustflags = ["-Clink-arg=-fuse-ld=mold", "-Clink-arg=-Wl,--compress-debug-sections=zlib", "-Zthreads=8"]
 
 # Features unified across the whole workspace, whatever is built (Ben,
 # 2026-11-15: "why is there 564gb in use in olo?"). Per command, cargo
