@@ -5921,6 +5921,19 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
 - Rustfmt without `--config skip_children=true` follows `mod` declarations and can leave another file changed and
   unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
   `updates.rs` on this Mac.
+- On Floris's fork, format only the lines you changed. Some of
+  upstream's files have lines that aren't rustfmt-clean (31 in Deskbar's
+  main.rs; `crates/app_server/src/shell/mod.rs` and
+  `touch_input_tests.rs` on 2026-12-28), and formatting the whole file
+  rewrites them, which puts upstream's lines in the fork's diff. Run
+  `rustfmt --unstable-features --config skip_children=true --check FILE`
+  and apply only what falls in your own lines, or pass those lines with
+  `--file-lines`. Given one line of a doc comment alone, `--file-lines`
+  took its indent away (rustfmt 1.12.0-nightly 2026-11-13), so leave
+  comment and blank lines out of the ranges. A new file of your own can
+  be formatted whole. Until 2026-12-27 the fork's pre-commit hook did
+  this by itself. Upstream removed its hooks that day, and the fork's
+  change to the pre-commit hook went with them.
 - **The trackpad's y runs from its top edge (−7363) to its bottom
   (163)**, the M2 pads' way round: palms resting while typing (the
   pad's top corners) sat near −6900, a heel on the bottom edge near
@@ -5937,6 +5950,66 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   it.** The olo-xdg icon test finds the `data/` folder beside its binary
   and compares it with the files in the current checkout. A binary
   reused from another checkout may compare the two checkouts' icons.
+- **Cargo here keeps each unit's build under
+  `target/debug/build/PACKAGE/HASH/`** (its `fingerprint` and `out`),
+  and `target/debug` has no `deps` or `.fingerprint` folder. To see
+  whether a crate was checked again after an edit, compare that unit's
+  `out` files with the source's time. A `cargo check` of the Shelf after
+  an edit took under a second; it had been checked, not skipped.
+- **Under Olo Agent Armada, test desktops go in the agent's own
+  folder:** `TSESSION_DIR=$TMPDIR/olo-dev tools/dev/tsession …` (the
+  sessions in `desks/`, their sockets in `run/`). The daemon's rules
+  keep an agent's files out of `/var/tmp`, which tsession uses by
+  default (Floris, 2026-12-11).
+- **This Mac's disk has little room for a release build** (75 GB,
+  about 8 GB free with `target/debug` gone; 2026-12-11). Cargo keeps a
+  unit it has superseded, so a release build after a rebase onto
+  upstream (the kits changed: every program again) holds the old build
+  and the new one at once. One such build filled the disk: rustc and
+  mold failed with ENOSPC, and olo-armadad died of SIGBUS, taking its
+  agents with it. Look at `df` first. After `cargo clean --release`
+  (8.4 GB), a release build of the 73 packages whose programs are
+  installed was 9.3 GB when done (it stopped at 8.1 GB with 61 of their
+  79 programs linked, and finished after 4.5 GB were freed).
+  `tools/dev/sweep-target --remove` removes the units cargo has
+  superseded (in each `target/PROFILE/build/PACKAGE/`, the `HASH`
+  folders written more than an hour before that package's newest). Run
+  it after every large build or test run, and look at `df` before the
+  next (Floris, 2026-12-12: "We should remember to regularly free up
+  space on the disk again"). That day a test build of `local`, whose
+  `compress-debug-sections` branch gives every unit a new hash, took the
+  disk from 8.6 GB free to 292 KB, and the sweep then freed 6.7 GB. Stop
+  a long build when the disk runs low, by
+  its process group. A
+  watchdog must watch the build's own process: `setsid CMD &` forks
+  when the shell's child leads its process group, so `$!` is a process
+  that has already exited, and a `kill -0 $!` loop ends at once while
+  the build goes on (it did).
+- **The pre-push checks can't run here as they are** (2026-12-11, to
+  fix): `tools/hooks/prepush-checks` builds the pushed commit in release
+  in a checkout of its own (`/var/tmp/olo-prepush/tree`, with its own
+  `target`: about 10 GB more, which this disk doesn't have), and
+  `tools/dev/ui-lint` keeps its sessions and scratch in `/var/tmp`
+  (`BASE`, `uilt-`, `olo-live-lint-`), which Olo Agent Armada's rules
+  keep an agent out of. The rebase onto upstream was pushed with
+  `OLO_SKIP_UI_LINT=1`, after the changed packages' tests and the
+  headless layout lint in English and German. The fix: reuse the
+  checkout's own release build where the pushed commit is HEAD, and take
+  the folders from `TSESSION_DIR` as tsession does.
+- **The pre-commit lint here builds in a checkout of its own, and keeps
+  11 GB there** (2026-12-12) whenever the working tree holds more of
+  what the lint builds than is staged (an uncommitted change to
+  `.cargo/config.toml` did, until mold's compressed debug sections
+  became the `compress-debug-sections` branch). `tools/hooks/pre-commit`
+  then lints in `/var/tmp/olo-precommit/tree`
+  and keeps its build there between commits: 11 GB, which took this
+  disk from 13.7 GB free to 5 GB. Remove that folder after a commit
+  that ran the lint (nothing else uses it). With `OLO_SKIP_UI_LINT=1`
+  the lint doesn't run, so say why in the commit. Its formatting step
+  also reformats code it wasn't given: committing on Ben's main, it
+  rewrote unrelated blocks of `input_handler.rs` and left
+  `touch_input_tests.rs`, `singleton.rs` and `backlight.rs` changed in
+  the tree. Read the commit's diff before a pull request.
 
 ## An ASUS ProArt PX13 under CachyOS (2026-12-11)
 
