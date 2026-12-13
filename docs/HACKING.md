@@ -11591,8 +11591,10 @@ which stay as their authors wrote them) formats everything;
 
 **With every commit and push** (`tools/hooks`, installed by
 `tools/setup.sh`, or `tools/hooks/install`): the pre-commit hook formats
-the Rust staged (rustfmt, as above; vendor/ left alone) and stages it
-again, and, when something the lint builds is staged (the packages
+the lines of Rust staged (rustfmt, as above, given only the lines the
+commit adds or changes, comments left out, and never a module the file
+names: `--file-lines`, `skip_children`; vendor/ left alone; on Floris's
+fork only) and stages it again, and, when something the lint builds is staged (the packages
 `tools/hooks/ui-lint` tests and every package of ours they depend on, as
 cargo says: `tools/hooks/lint-covers`; an app it doesn't draw, a daemon
 or the docs waits for nothing), runs `tools/hooks/ui-lint` (expanding the
