@@ -89,6 +89,8 @@ winit = { version = "0.31.0-beta.3", default-features = false }
 
 [dev-dependencies]
 rand = "0.9"
+# (tools/dev/test_dir.rs: the live test's private folder.)
+tempfile = "3"
 tracing-subscriber = { workspace = true }
 pretty_assertions = { version = "1.3.0", features = ["unstable"] }
 unicode-segmentation = "1.10"

@@ -8296,6 +8296,7 @@ dependencies = [
  "smol",
  "strum 0.27.2",
  "taffy",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",

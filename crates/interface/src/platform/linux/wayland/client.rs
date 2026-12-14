@@ -322,6 +322,10 @@ pub(crate) struct WaylandClientState {
     /// Olo: the outputs themselves, for a layer surface to sit on one.
     wl_outputs: FxHashMap<ObjectId, wl_output::WlOutput>,
     in_progress_outputs: FxHashMap<ObjectId, InProgressOutput>,
+    /// Olo: each output by its name in the registry, with its xdg_output,
+    /// so the output can be forgotten when the compositor removes it
+    /// (`forget_output`).
+    output_globals: FxHashMap<u32, (wl_output::WlOutput, Option<zxdg_output_v1::ZxdgOutputV1>)>,
     keyboard_layout: LinuxKeyboardLayout,
     keymap_state: Option<xkb::State>,
     compose_state: Option<xkb::compose::State>,
@@ -822,7 +826,7 @@ impl WaylandClient {
                     "wl_output" => {
                         let output = globals.registry().bind::<wl_output::WlOutput, _, _>(global.name, wl_output_version(global.version), &qh, ());
                         in_progress_outputs.insert(output.id(), InProgressOutput::default());
-                        wl_outputs.push(output);
+                        wl_outputs.push((global.name, output));
                     }
                     _ => {}
                 }
@@ -850,11 +854,13 @@ impl WaylandClient {
         let seat = seat.unwrap();
         let globals = Globals::new(globals, common.foreground_executor.clone(), qh.clone(), seat.clone());
         // Olo: each display's size in points, read with the rest below.
-        if let Some(manager) = &globals.xdg_output_manager {
-            for output in &wl_outputs {
-                manager.get_xdg_output(output, &qh, output.id());
-            }
-        }
+        let output_globals: FxHashMap<_, _> = wl_outputs
+            .into_iter()
+            .map(|(name, output)| {
+                let xdg = globals.xdg_output_manager.as_ref().map(|manager| manager.get_xdg_output(&output, &qh, output.id()));
+                (name, (output, xdg))
+            })
+            .collect();
 
         let data_device = globals.data_device_manager.as_ref().map(|data_device_manager| data_device_manager.get_data_device(&seat, &qh, ()));
 
@@ -889,6 +895,7 @@ impl WaylandClient {
             outputs: FxHashMap::default(),
             wl_outputs: FxHashMap::default(),
             in_progress_outputs,
+            output_globals,
             windows: FxHashMap::default(),
             common,
             keyboard_layout: LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME),
@@ -1272,14 +1279,16 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
                     let output = registry.bind::<wl_output::WlOutput, _, _>(name, wl_output_version(version), qh, ());
 
                     state.in_progress_outputs.insert(output.id(), InProgressOutput::default());
-                    if let Some(manager) = &state.globals.xdg_output_manager {
-                        manager.get_xdg_output(&output, qh, output.id());
-                    }
+                    let xdg = state.globals.xdg_output_manager.as_ref().map(|manager| manager.get_xdg_output(&output, qh, output.id()));
+                    state.output_globals.insert(name, (output, xdg));
                 }
                 _ => {}
             },
-            wl_registry::Event::GlobalRemove { name: _ } => {
-                // TODO: handle global removal
+            wl_registry::Event::GlobalRemove { name } => {
+                if let Some((output, xdg)) = state.output_globals.remove(&name) {
+                    drop(state);
+                    forget_output(&client, output, xdg);
+                }
             }
             _ => {}
         }
@@ -1533,16 +1542,46 @@ impl Dispatch<wl_output::WlOutput, ()> for WaylandClientStatePtr {
                         window.output_changed(output.id(), &complete);
                     }
                     // Olo: whoever waits for a display (a bar for it).
-                    let displays_changed = client.borrow_mut().common.callbacks.displays_changed.take();
-                    if let Some(mut f) = displays_changed {
-                        f();
-                        client.borrow_mut().common.callbacks.displays_changed = Some(f);
-                    }
+                    tell_displays_changed(&client);
                 }
             }
             _ => {}
         }
     }
+}
+
+/// Olo: the app's `displays_changed` callback, called with the client
+/// not borrowed (it reads the displays).
+fn tell_displays_changed(client: &Rc<RefCell<WaylandClientState>>) {
+    let displays_changed = client.borrow_mut().common.callbacks.displays_changed.take();
+    if let Some(mut f) = displays_changed {
+        f();
+        client.borrow_mut().common.callbacks.displays_changed = Some(f);
+    }
+}
+
+/// Olo: an output the compositor removed (its display was unplugged or
+/// turned off), forgotten. Kept, it stayed in `displays()` under its
+/// name. When the display came back, two outputs had that name, and a
+/// layer surface asked for by name could go on the dead one and never
+/// show: Deskbar's bar for a monitor that blinked off for 0.6 s stayed
+/// away until Deskbar restarted (2026-12-14). Its windows have
+/// already left it (app_server sends `leave` as the display goes).
+fn forget_output(client: &Rc<RefCell<WaylandClientState>>, output: wl_output::WlOutput, xdg: Option<zxdg_output_v1::ZxdgOutputV1>) {
+    let id = output.id();
+    {
+        let mut state = client.borrow_mut();
+        state.outputs.remove(&id);
+        state.wl_outputs.remove(&id);
+        state.in_progress_outputs.remove(&id);
+    }
+    if let Some(xdg) = xdg {
+        xdg.destroy();
+    }
+    if output.version() >= wl_output::REQ_RELEASE_SINCE {
+        output.release();
+    }
+    tell_displays_changed(client);
 }
 
 impl Dispatch<xdg_surface::XdgSurface, ObjectId> for WaylandClientStatePtr {
