@@ -17,7 +17,7 @@ and what it describes are on the fork only, on the `fork-only` branch.
   only the lines a commit adds or changes, so upstream's lines stay as
   upstream has them, and leaves a merge commit alone), this file, the
   notes about this computer in AGENT-NOTES, and Deskbar's "List running
-  apps" setting (`deskbar.list_apps`, in Preferences ▸ Deskbar ▸ Layout).
+  applications" setting (`deskbar.list_apps`, in Preferences ▸ Deskbar).
   Upstream declined the setting with the Shelf in pull request #49.
   Turned off, Deskbar leaves the list of running apps to the Shelf.
 - **`local`**: `origin/main` with each open pull request's branch and
@@ -64,8 +64,33 @@ way at the next.
 
 Deskbar's tray also offers upstream's releases from GitHub. Installing
 one replaces the build of `local` with upstream's, without the open pull
-requests, so decline it while `local` has one you use. It also loses
-`fork-only`'s Deskbar setting: upstream's app_server leaves `list_apps`
-out when it next saves `~/.config/olo/app_server.json`, so untick "List
-running apps" again once `local` is back. Programs kept in
-repositories of their own, such as the Shelf, keep working with either.
+requests, so decline it while `local` has one you use. Sync instead: a
+new upstream release is the cue for the steps above. Installing it also
+loses `fork-only`'s Deskbar setting: upstream's app_server leaves
+`list_apps` out when it next saves `~/.config/olo/app_server.json`, so
+untick "List running apps" again once `local` is back. Programs
+kept in repositories of their own, such as the Shelf, keep working with
+either.
+
+## What the session installs
+
+The session offers whatever release build `target/release` holds,
+whichever branch it was built from. When the person upgrades, it also
+copies `data/words` and the icons from the branch checked out at that
+moment. So build in release for the session only with `local` checked
+out, after `tools/dev/fork-sync`, and keep `local` checked out until the
+upgrade is done. A release build of `main` or of a pull request branch
+made here is offered in Deskbar's tray like any other, and installing it
+takes away everything `local` adds. On 2026-12-16 Floris told an agent
+working on `main` that upstream had a new release. The agent built
+`main` in release here, the session installed it, and Deskbar listed the
+running applications again beside the Shelf.
+
+This file and the rest of the fork's rules exist only on `fork-only` and
+`local`, so an agent on `main` or on a pull request branch never sees
+them. `CLAUDE.local.md` at the top of the checkout is untracked (it is
+listed in `.git/info/exclude`), so every branch has it, and Claude Code
+reads it at the start of every session. It says that the desktop runs
+`local`, that release builds for the session come from `local` alone,
+and that agents read this file with `git show fork-only:docs/FORK.md`.
+Keep it that short, and keep the rules in this file.
