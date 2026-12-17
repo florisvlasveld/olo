@@ -287,6 +287,10 @@ fn layout(ui: &mut Ui) {
     ui.ruled_section("Applications", |ui| {
         ui.check("Show a red dot for unread items", ui.s.deskbar.unread_dots, |s, v| s.deskbar.unread_dots = v);
         ui.check("Collapse apps on other workspaces", ui.s.deskbar.others_collapsed, |s, v| s.deskbar.others_collapsed = v);
+        // (Off, a row's middle is left empty and a column holds only its
+        // tile, tray and widgets, for the Shelf to list the apps. On
+        // Floris's fork only: docs/FORK.md.)
+        ui.check("List running apps", ui.s.deskbar.list_apps, |s, v| s.deskbar.list_apps = v);
     });
 }
 

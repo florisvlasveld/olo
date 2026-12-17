@@ -9658,6 +9658,9 @@ List
 List View
 一覧表示
 
+List running apps
+実行中のアプリを表示
+
 List:
 リスト：
 

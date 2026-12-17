@@ -30940,6 +30940,15 @@ corner of every display unless it's put elsewhere (a layer surface
 each, namespace `deskbar`, no keyboard: its menus take the keys as they
 open), on olo-kit.
 
+**Deskbar's applications** (`deskbar.list_apps`, on by default;
+Preferences ▸ Deskbar ▸ Layout, "List running apps" under Applications;
+on Floris's fork only, docs/FORK.md): turned off, a row holds only the Olo
+menu, the tray and the clock, and a column in a corner holds only its
+tile, tray and widgets. The workspaces' headings go with their
+applications, as a row has none. The Background Applications widget
+stays where the person has added it. Another program lists the running
+applications instead, such as the Shelf (florisvlasveld/olo-shelf).
+
 **Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
 Deskbar ▸ Place, shown first in that pane): a column in any corner, or
 a row along the top or the bottom, as BeOS's could be put. `open_bar`

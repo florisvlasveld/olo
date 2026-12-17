@@ -15,8 +15,11 @@ and what it describes are on the fork only, on the `fork-only` branch.
   rebased onto it at each sync. It holds `tools/dev/fork-sync`,
   `tools/dev/sweep-target`, the pre-commit hook's change (it formats
   only the lines a commit adds or changes, so upstream's lines stay as
-  upstream has them, and leaves a merge commit alone), this file, and
-  the notes about this computer in AGENT-NOTES.
+  upstream has them, and leaves a merge commit alone), this file, the
+  notes about this computer in AGENT-NOTES, and Deskbar's "List running
+  apps" setting (`deskbar.list_apps`, in Preferences ▸ Deskbar ▸ Layout).
+  Upstream declined the setting with the Shelf in pull request #49.
+  Turned off, Deskbar leaves the list of running apps to the Shelf.
 - **`local`**: `origin/main` with each open pull request's branch and
   `fork-only` merged in. This computer builds and runs it. It is made
   again at each sync, so nothing is committed on it directly.
@@ -61,5 +64,8 @@ way at the next.
 
 Deskbar's tray also offers upstream's releases from GitHub. Installing
 one replaces the build of `local` with upstream's, without the open pull
-requests, so decline it while `local` has one you use. Programs kept in
+requests, so decline it while `local` has one you use. It also loses
+`fork-only`'s Deskbar setting: upstream's app_server leaves `list_apps`
+out when it next saves `~/.config/olo/app_server.json`, so untick "List
+running apps" again once `local` is back. Programs kept in
 repositories of their own, such as the Shelf, keep working with either.
