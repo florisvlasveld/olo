@@ -5163,6 +5163,15 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   when the shell's child leads its process group, so `$!` is a process
   that has already exited, and a `kill -0 $!` loop ends at once while
   the build goes on (it did).
+- **`du` and `sweep-target` say more than a delete frees here**
+  (2026-12-17). `/` is btrfs mounted `compress=zstd:1`, and both count
+  files at their size before compression: `sweep-target --remove`
+  reported 1.1 GB removed, and `df` rose by 0.2 GB. A build unit that
+  shares its blocks with a copy frees nothing until every copy goes, and
+  the session's upgrade installs each program as a reflink of the build
+  (`FICLONE`, `crates/session/src/upgrade.rs`). `compsize` would say
+  what a folder takes on disk, but it needs root here. Measure room with
+  `df`, before and after.
 - **The pre-push checks can't run here as they are** (2026-12-11, to
   fix): `tools/hooks/prepush-checks` builds the pushed commit in release
   in a checkout of its own (`/var/tmp/olo-prepush/tree`, with its own
