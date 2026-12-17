@@ -9711,6 +9711,9 @@ Elenco
 List View
 Vista a elenco
 
+List running apps
+Mostra le app aperte
+
 List:
 Elenco:
 

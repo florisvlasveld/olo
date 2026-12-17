@@ -9781,8 +9781,10 @@ which stay as their authors wrote them) formats everything;
 
 **With every commit and push** (`tools/hooks`, installed by
 `tools/setup.sh`, or `tools/hooks/install`): the pre-commit hook formats
-the Rust staged (rustfmt, as above; vendor/ left alone) and stages it
-again, and, when something the lint builds is staged (the packages
+the lines of Rust staged (rustfmt, as above, given only the lines the
+commit adds or changes, comments left out, and never a module the file
+names: `--file-lines`, `skip_children`; vendor/ left alone; on Floris's
+fork only) and stages it again, and, when something the lint builds is staged (the packages
 `tools/hooks/ui-lint` tests and every package of ours they depend on, as
 cargo says: `tools/hooks/lint-covers`; an app it doesn't draw, a daemon
 or the docs waits for nothing), runs `tools/hooks/ui-lint` (expanding the
@@ -30969,6 +30971,15 @@ The Olo menu, the tray and the running applications, in the top-right
 corner of every display unless it's put elsewhere (a layer surface
 each, namespace `deskbar`, no keyboard: its menus take the keys as they
 open), on olo-kit.
+
+**Deskbar's applications** (`deskbar.list_apps`, on by default;
+Preferences ▸ Deskbar ▸ Layout, "List running apps" under Applications;
+on Floris's fork only, docs/FORK.md): turned off, a row holds only the Olo
+menu, the tray and the clock, and a column in a corner holds only its
+tile, tray and widgets. The workspaces' headings go with their
+applications, as a row has none. The Background Applications widget
+stays where the person has added it. Another program lists the running
+applications instead, such as the Shelf (florisvlasveld/olo-shelf).
 
 **Where it is** (`deskbar.place`, a `deskbar::Spot`; Preferences ▸
 Deskbar ▸ Place, shown first in that pane): a column in any corner, or
