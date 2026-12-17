@@ -57,9 +57,9 @@ pub fn installed() -> Option<PathBuf> {
 }
 
 /// The Chrome installed on the computer (Google's package's launcher
-/// script), if there is one. The system keeps it up to date, and Olo
-/// can't add Olo Passwords to it: Olo lists its extension in Chrome's
-/// install folder, which is root's there.
+/// script), if there is one. The system keeps it up to date, and its
+/// install folder is root's: Olo Passwords goes into it once Olo Doctor
+/// lists it for every Chrome on the computer (`olo_system::chrome`).
 pub fn on_computer() -> Option<PathBuf> {
     olo_xdg::chrome::runnable(PathBuf::from(olo_xdg::chrome::SYSTEM))
 }

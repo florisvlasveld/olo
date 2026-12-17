@@ -7204,8 +7204,8 @@ Google (8.8.8.8)
 Google Chrome
 Google Chrome
 
-Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
-このコンピューターにはGoogle Chromeがインストールされていますが、Olo独自のコピーはありません。\n\nOloは、システムが最新に保つインストール済みのChromeを起動するか、Googleから独自のコピーをホームフォルダーにダウンロードできます。Olo PasswordsはOlo独自のコピーでのみ動作します。
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works in Olo’s own copy, and in the installed Chrome once Olo Doctor adds it.
+このコンピューターにはGoogle Chromeがインストールされていますが、Olo独自のコピーはありません。\n\nOloは、システムが最新に保つインストール済みのChromeを起動するか、Googleから独自のコピーをホームフォルダーにダウンロードできます。Olo PasswordsはOlo独自のコピーで動作し、インストール済みのChromeでもOlo Doctorが追加すると動作します。
 
 Google Chrome isn’t installed on this computer.
 このコンピューターにはGoogle Chromeがインストールされていません。
@@ -7231,8 +7231,11 @@ Googleの認証が無効になりました。もう一度サインインして�
 Google’s coding agent (agy).
 Googleのコーディングエージェント（agy）。
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
-Googleのパッケージ（/opt/google/chrome）。システムが最新に保ちます。Olo Passwordsは使えません。 Chromeでパスワードの保存が提案されない場合は、Google パスワード マネージャー ▸ 設定で保存を有効にしてください。
+Google’s package, in /opt/google/chrome. Your system keeps it up to date, and Olo Passwords works in it.
+Googleのパッケージ（/opt/google/chrome）。システムが最新に保ちます。Olo Passwordsも使えます。
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Doctor can add Olo Passwords to it.
+Googleのパッケージ（/opt/google/chrome）。システムが最新に保ちます。Olo DoctorでOlo Passwordsを追加できます。
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google のサービスはこれを通りません。Antigravity は再び独自のサインインを使います。実行中なら再起動し、求められたらサインインしてください。

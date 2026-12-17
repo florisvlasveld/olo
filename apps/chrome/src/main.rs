@@ -4,10 +4,12 @@
 //! download (which can be cancelled) and starts Chrome once it's in. With
 //! Chrome installed on the computer too (Google's package, in
 //! /opt/google/chrome), it offers that one beside the download and keeps
-//! the choice in Olo's settings (Preferences ▸ Google Chrome). New
-//! profiles get Olo's title bar and the system's colours (prefs.rs). With
-//! a Chrome already running on the profile, the link is handed to it
-//! directly (singleton.rs), with no second Chrome started.
+//! the choice in Olo's settings (Preferences ▸ Google Chrome); Olo
+//! Passwords goes into that one once Olo Doctor lists it for the computer
+//! (extension.rs). New profiles get Olo's title bar and the system's
+//! colours (prefs.rs). With a Chrome already running on the profile, the
+//! link is handed to it directly (singleton.rs), with no second Chrome
+//! started.
 
 mod choose;
 mod codes;
@@ -51,7 +53,8 @@ const OFFER_BUTTONS: &[&str] = &["Cancel", "Download"];
 /// The offer with Chrome installed on the computer, and its buttons.
 const OFFER_ON_COMPUTER: &str = "Google Chrome is installed on this computer, but Olo has no copy of its own.\n\n\
                                  Olo can start the installed Chrome, which your system keeps up to date, or download its own \
-                                 from Google into your home folder. Olo Passwords works only in Olo’s own copy.";
+                                 from Google into your home folder. Olo Passwords works in Olo’s own copy, and in the installed \
+                                 Chrome once Olo Doctor adds it.";
 const ON_COMPUTER_BUTTONS: &[&str] = &["Cancel", "Download Olo’s Own", "Use Installed Chrome"];
 const SAVING_CHOICE: &str = "Saving which Chrome to start…";
 const CHOICE_NOT_SAVED: &str = "Olo couldn’t save your Chrome choice. Try again or choose Download Olo’s Own.";
@@ -319,16 +322,24 @@ fn chrome_command(chrome: &Path, args: &[String], token: Option<&str>) -> std::p
 }
 
 /// Profile folder `dir` made ready for `chrome`: Olo's defaults (an
-/// agent screen's too) and, in Olo's own copy (`own`), Passwords (the
-/// extension and its host). The Chrome installed on the computer has no
-/// Passwords (its install folder, where Olo lists the extension, is
-/// root's), so it keeps its own password saving (`prefs::apply`).
+/// agent screen's too) and Passwords (the extension and its host). Olo
+/// lists the extension in Olo's own copy (`own`) itself; the Chrome
+/// installed on the computer has it once Olo Doctor has listed it for
+/// every Chrome on the computer, as root (its install folder is root's),
+/// and keeps its own password saving until then (`prefs::apply`).
 fn set_up_profile(chrome: &Path, dir: &Path, own: bool) {
-    prefs::apply(dir, on_screen(), own);
-    if own
-        && let (Ok(exe), Some(install)) = (std::env::current_exe(), chrome.parent().and_then(|d| d.canonicalize().ok()))
-        && let Err(e) = extension::set_up(&install::root(), &install, dir, &exe)
-    {
+    let listed = olo_system::chrome::listed(Path::new("/")).map(|p| p.id);
+    prefs::apply(dir, on_screen(), own || listed.is_some());
+    let Ok(exe) = std::env::current_exe() else { return };
+    let done = if own {
+        // (The installed Chrome no longer started: nothing for Olo Doctor.)
+        let _ = std::fs::remove_file(install::root().join(olo_system::chrome::FOR_INSTALLED));
+        let Some(install) = chrome.parent().and_then(|d| d.canonicalize().ok()) else { return };
+        extension::set_up(&install::root(), &install, dir, &exe, listed.as_deref())
+    } else {
+        extension::set_up_installed(&install::root(), dir, &exe, listed.as_deref())
+    };
+    if let Err(e) = done {
         eprintln!("olo-chrome: couldn't set up Passwords in Chrome: {e}");
     }
 }

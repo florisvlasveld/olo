@@ -7246,8 +7246,8 @@ Google (8.8.8.8)
 Google Chrome
 Google Chrome
 
-Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
-Google Chrome est installé sur cet ordinateur, mais Olo n’en a pas de copie propre.\n\nOlo peut lancer le Chrome installé, que votre système tient à jour, ou télécharger sa propre copie depuis Google dans votre dossier personnel. Olo Passwords ne fonctionne que dans la copie propre à Olo.
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works in Olo’s own copy, and in the installed Chrome once Olo Doctor adds it.
+Google Chrome est installé sur cet ordinateur, mais Olo n’en a pas de copie propre.\n\nOlo peut lancer le Chrome installé, que votre système tient à jour, ou télécharger sa propre copie depuis Google dans votre dossier personnel. Olo Passwords fonctionne dans la copie propre à Olo, et dans le Chrome installé une fois qu’Olo Doctor l’y a ajouté.
 
 Google Chrome isn’t installed on this computer.
 Google Chrome n’est pas installé sur cet ordinateur.
@@ -7273,8 +7273,11 @@ Google n’accepte plus sa connexion : reconnectez-vous.
 Google’s coding agent (agy).
 Agent de code de Google (agy).
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
-Le paquet de Google, dans /opt/google/chrome. Votre système le tient à jour. Olo Passwords n’y fonctionne pas. Si Chrome ne vous propose pas d’enregistrer les mots de passe, activez l’enregistrement dans Gestionnaire de mots de passe de Google ▸ Paramètres.
+Google’s package, in /opt/google/chrome. Your system keeps it up to date, and Olo Passwords works in it.
+Le paquet de Google, dans /opt/google/chrome. Votre système le tient à jour, et Olo Passwords y fonctionne.
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Doctor can add Olo Passwords to it.
+Le paquet de Google, dans /opt/google/chrome. Votre système le tient à jour. Olo Doctor peut y ajouter Olo Passwords.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Le service de Google ne fonctionne pas à travers lui. Antigravity utilise de nouveau sa propre connexion : redémarrez-le s’il est en cours d’exécution, et connectez-vous s’il le demande.
@@ -13327,7 +13330,7 @@ Password Generator
 Générateur de mots de passe
 
 Password Item:
-Élément de mots de passe :
+Élément de mots de passe :
 
 Password lock
 Verrouillage par mot de passe

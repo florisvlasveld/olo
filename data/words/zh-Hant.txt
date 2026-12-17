@@ -7204,8 +7204,8 @@ Google (8.8.8.8)
 Google Chrome
 Google Chrome
 
-Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
-這台電腦上已安裝 Google Chrome，但 Olo 沒有自己的副本。\n\nOlo 可以啟動已安裝的 Chrome（由系統保持更新），也可以從 Google 下載自己的副本到你的個人資料夾。Olo Passwords 只能在 Olo 自己的副本中使用。
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works in Olo’s own copy, and in the installed Chrome once Olo Doctor adds it.
+這台電腦上已安裝 Google Chrome，但 Olo 沒有自己的副本。\n\nOlo 可以啟動已安裝的 Chrome（由系統保持更新），也可以從 Google 下載自己的副本到你的個人資料夾。Olo Passwords 可在 Olo 自己的副本中使用，Olo Doctor 將其加入已安裝的 Chrome 後，也可在其中使用。
 
 Google Chrome isn’t installed on this computer.
 這台電腦上沒有安裝 Google Chrome。
@@ -7231,8 +7231,11 @@ Google 不再接受現有的登入憑證，請重新登入。
 Google’s coding agent (agy).
 Google 的程式設計代理程式（agy）。
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
-Google 的套件，位於 /opt/google/chrome。系統會保持其更新。Olo Passwords 無法在其中使用。 如果 Chrome 未提示儲存密碼，請在 Google 密碼管理工具 ▸ 設定中開啟儲存密碼。
+Google’s package, in /opt/google/chrome. Your system keeps it up to date, and Olo Passwords works in it.
+Google 的套件，位於 /opt/google/chrome。系統會保持其更新，Olo Passwords 也可在其中使用。
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Doctor can add Olo Passwords to it.
+Google 的套件，位於 /opt/google/chrome。系統會保持其更新。Olo Doctor 可以為其加入 Olo Passwords。
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google 的服務無法透過它運作。Antigravity 重新使用自己的登入：如果它正在執行，請重新啟動，並在需要時登入。

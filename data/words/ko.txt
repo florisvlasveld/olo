@@ -7204,8 +7204,8 @@ Google (8.8.8.8)
 Google Chrome
 Google Chrome
 
-Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
-이 컴퓨터에 Google Chrome이 설치되어 있지만 Olo 자체 사본은 없습니다.\n\nOlo는 시스템이 최신으로 유지하는 설치된 Chrome을 실행하거나, Google에서 자체 사본을 홈 폴더에 다운로드할 수 있습니다. Olo Passwords는 Olo 자체 사본에서만 작동합니다.
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works in Olo’s own copy, and in the installed Chrome once Olo Doctor adds it.
+이 컴퓨터에 Google Chrome이 설치되어 있지만 Olo 자체 사본은 없습니다.\n\nOlo는 시스템이 최신으로 유지하는 설치된 Chrome을 실행하거나, Google에서 자체 사본을 홈 폴더에 다운로드할 수 있습니다. Olo Passwords는 Olo 자체 사본에서 작동하며, 설치된 Chrome에서도 Olo Doctor가 추가하면 작동합니다.
 
 Google Chrome isn’t installed on this computer.
 이 컴퓨터에 Google Chrome이 설치되어 있지 않습니다.
@@ -7231,8 +7231,11 @@ Google이 기존 로그인을 허용하지 않습니다. 다시 로그인하세�
 Google’s coding agent (agy).
 Google의 코딩 에이전트(agy)입니다.
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
-Google 패키지(/opt/google/chrome). 시스템이 최신으로 유지합니다. Olo Passwords는 작동하지 않습니다. Chrome에서 비밀번호 저장을 제안하지 않으면 Google 비밀번호 관리자 ▸ 설정에서 저장을 켜세요.
+Google’s package, in /opt/google/chrome. Your system keeps it up to date, and Olo Passwords works in it.
+Google 패키지(/opt/google/chrome). 시스템이 최신으로 유지하며, Olo Passwords도 작동합니다.
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Doctor can add Olo Passwords to it.
+Google 패키지(/opt/google/chrome). 시스템이 최신으로 유지합니다. Olo Doctor로 Olo Passwords를 추가할 수 있습니다.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Google의 서비스는 이를 거치지 않습니다. Antigravity는 다시 자체 로그인을 사용합니다. 실행 중이면 다시 시작하고, 요청하면 로그인하세요.

@@ -21,6 +21,7 @@ pub mod bolt;
 pub mod btrfs;
 pub mod camera;
 pub mod caps;
+pub mod chrome;
 pub mod cores;
 pub mod cpu_tuning;
 pub mod dconf;

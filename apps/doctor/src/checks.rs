@@ -1018,6 +1018,7 @@ pub fn scan(roots: &Roots) -> Report {
     power_now(roots, &mut r);
     camera_key(roots, &mut r);
     power_modes(roots, &mut r);
+    chrome_passwords(roots, &mut r);
     security_keys(roots, &mut r);
     panel_hdr(roots, &mut r);
     stale(roots, &procs, &mut r);
@@ -5893,6 +5894,65 @@ fn power_modes(roots: &Roots, r: &mut Report) {
     r.fine.push(Fine { title: title.into(), detail });
 }
 
+/// Olo Passwords in the Chrome installed on the computer (Google's
+/// package), where Olo starts that one: olo-chrome says so in Olo's
+/// Chrome folder (`olo_system::chrome::FOR_INSTALLED`), with the
+/// extension it packed beside it. Chrome takes an extension from outside
+/// its Web Store only where root lists it, so the fix, as root, copies
+/// the packed extension to `PASSWORDS_CRX` and lists it in `LISTINGS`,
+/// for every Chrome on the computer. Listed at an older version (another
+/// account's too, signed with its key): the fix puts this one in its
+/// place. So the password is asked for again only when the extension's
+/// version grows, not at every upgrade of Olo.
+fn chrome_passwords(roots: &Roots, r: &mut Report) {
+    use olo_system::chrome::{self as c, Packed};
+    if !roots.fs.join(c::INSTALLED.trim_start_matches('/')).is_file() {
+        return;
+    }
+    let ours = roots.temp.data.join("olo/chrome");
+    let crx = ours.join("olo-passwords.crx");
+    let Some(packed) = std::fs::read(ours.join(c::FOR_INSTALLED)).ok().and_then(|b| serde_json::from_slice::<Packed>(&b).ok()) else { return };
+    if !crx.is_file() {
+        return;
+    }
+    let listed = c::listed(&roots.fs);
+    let listing = |id: &str| Path::new(c::LISTINGS).join(format!("{id}.json"));
+    let mut steps =
+        vec![Step::CopyFile { from: crx.clone(), to: c::PASSWORDS_CRX.into(), mode: 0o644 }, Step::WriteFile { path: listing(&packed.id), content: c::listing(&packed.version), mode: 0o644 }];
+    if let Some(theirs) = listed.as_ref().filter(|l| l.id != packed.id) {
+        steps.push(Step::RemoveFile { path: listing(&theirs.id) });
+    }
+    let fix = |label: &str| Some(Fix { label: label.into(), root: true, steps: steps.clone() });
+    match listed {
+        None => r.findings.push(Finding {
+            id: "chrome-passwords:missing".into(),
+            severity: Severity::Advice,
+            title: "Olo Passwords isn't in the Chrome installed on this computer".into(),
+            detail: format!(
+                "Olo starts Google's Chrome package, in /opt/google/chrome. Chrome takes Olo Passwords only where root lists it, so this Chrome offers to save passwords itself. The fix copies Olo Passwords {} to {} and lists it in {}, for every account's Chrome on this computer. Chrome adds it when it next starts.",
+                packed.version,
+                Path::new(c::PASSWORDS_CRX).parent().map(|d| d.display().to_string()).unwrap_or_default(),
+                c::LISTINGS
+            ),
+            fix: fix("Add It"),
+        }),
+        Some(l) if c::newer(&packed.version, &l.version) => r.findings.push(Finding {
+            id: "chrome-passwords:older".into(),
+            severity: Severity::Advice,
+            title: "Olo Passwords in the installed Chrome is out of date".into(),
+            detail: format!(
+                "The copy listed for every Chrome on this computer is version {}, and this version of Olo has {}. The fix copies {} in its place, and Chrome updates it when it next starts.",
+                l.version, packed.version, packed.version
+            ),
+            fix: fix("Update It"),
+        }),
+        Some(l) => r.fine.push(Fine {
+            title: "Olo Passwords is in the Chrome installed on this computer".into(),
+            detail: format!("Version {}, listed in {} for every Chrome on this computer.", l.version, c::LISTINGS),
+        }),
+    }
+}
+
 fn presence_rule(roots: &Roots, r: &mut Report) {
     let iio = roots.fs.join("sys/bus/iio/devices");
     let Some(sensor) = std::fs::read_dir(&iio).into_iter().flatten().flatten().map(|e| e.path()).find(|p| read(&p.join("name")).is_some_and(|n| n.trim() == "prox")) else { return };
@@ -7760,6 +7820,51 @@ mod tests {
         std::fs::remove_dir_all(fs.join("sys/kernel/livepatch")).unwrap();
         driver("i915");
         assert!(look(&roots).find("swap-size").is_some());
+    }
+
+    /// Olo Passwords in the Chrome installed on the computer: nothing said
+    /// while Olo starts its own copy; added (root's copy and its listing)
+    /// once Olo starts the installed one; brought up to date in place of
+    /// another account's older copy, the other listings left alone; fine
+    /// at this version or a newer one.
+    #[test]
+    fn olo_passwords_in_the_installed_chrome() {
+        use olo_system::chrome as c;
+        let (fs, mut roots) = machine("chrome-passwords");
+        roots.temp.data = fs.join("home/me/.local/share");
+        let w = |p: &Path, content: &str| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, content).unwrap();
+        };
+        let at = |p: &str| fs.join(p.trim_start_matches('/'));
+        let ours = roots.temp.data.join("olo/chrome");
+        let (id, theirs) = ("bholgjkadaaambddhpbmjkgakejnddme", "aaaabbbbccccddddeeeeffffgggghhhh");
+        let listing = |id: &str| PathBuf::from(format!("{}/{id}.json", c::LISTINGS));
+        w(&at(c::INSTALLED), "#!/bin/sh\n");
+        w(&ours.join("olo-passwords.crx"), "Cr24");
+        let ids = |r: &Report| r.findings.iter().filter(|f| f.id.starts_with("chrome-passwords")).map(|f| f.id.clone()).collect::<Vec<_>>();
+        assert!(ids(&scan(&roots)).is_empty(), "Olo's own copy started");
+        w(&ours.join(c::FOR_INSTALLED), &format!(r#"{{"id":"{id}","version":"1.18.0"}}"#));
+        let added =
+            vec![Step::CopyFile { from: ours.join("olo-passwords.crx"), to: c::PASSWORDS_CRX.into(), mode: 0o644 }, Step::WriteFile { path: listing(id), content: c::listing("1.18.0"), mode: 0o644 }];
+        let f = scan(&roots).find("chrome-passwords:missing").cloned().expect("not listed");
+        assert_eq!(f.fix.as_ref().map(|f| (f.root, &f.steps)), Some((true, &added)));
+        // Another account's copy, older, beside Fedora's GNOME listing.
+        w(&at(c::PASSWORDS_CRX), "Cr24 theirs");
+        w(&at(&listing(theirs).to_string_lossy()), &c::listing("1.9.2"));
+        w(&at(&format!("{}/gphhapmejobijbbhgpjhcjognlahblep.json", c::LISTINGS)), r#"{"external_update_url": "https://clients2.google.com/service/update2/crx"}"#);
+        let f = scan(&roots).find("chrome-passwords:older").cloned().expect("older");
+        let mut replaced = added.clone();
+        replaced.push(Step::RemoveFile { path: listing(theirs) });
+        assert_eq!(f.fix.map(|f| f.steps), Some(replaced));
+        // Theirs newer than this Olo's: left as it is.
+        w(&at(&listing(theirs).to_string_lossy()), &c::listing("1.19.0"));
+        assert!(ids(&scan(&roots)).is_empty());
+        // Ours, listed at this version.
+        std::fs::remove_file(at(&listing(theirs).to_string_lossy())).unwrap();
+        w(&at(&listing(id).to_string_lossy()), &c::listing("1.18.0"));
+        let r = scan(&roots);
+        assert!(ids(&r).is_empty() && r.fine.iter().any(|f| f.title == "Olo Passwords is in the Chrome installed on this computer"));
     }
 
     /// The power modes as planned: nothing said without a power profiles

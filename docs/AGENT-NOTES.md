@@ -5119,7 +5119,35 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
 - **A reused test binary can read data from the checkout that built
   it.** The olo-xdg icon test finds the `data/` folder beside its binary
   and compares it with the files in the current checkout. A binary
-  reused from another checkout may compare the two checkouts' icons.
+  reused from another checkout may compare the two checkouts' icons. A
+  program run from another checkout reads the main checkout's word
+  catalogs the same way: `OLO_DATA=TREE/data` for pictures of new words.
+- **A folder root owns can be stood in for without root.** `unshare
+  -r -m sh -c 'mount --bind SCRATCH /usr/share/google-chrome/extensions
+  && exec PROGRAM'`: a mount namespace of the program's own, as root
+  in a user namespace, so nothing outside it changes (`ls` there still
+  shows the real folder). `--map-current-user` isn't enough: `mount`
+  wants root. Chrome run so needs `--no-sandbox` (it refuses root
+  without); run it `--headless=new` on a throwaway `--user-data-dir`
+  and read the profile's `Default/Extensions` after. A whole tree
+  (`/opt/google`) hidden under an empty folder showed Preferences'
+  Google Chrome pane as on a computer without Chrome.
+- **The push checks' release build doesn't fit beside another.**
+  `tools/hooks/prepush-checks` builds the whole workspace in release
+  in a checkout of its own, helpers for aarch64 and x86_64 included:
+  started with 17 GB free, its `target` passed 18 GB with the apps
+  still compiling and was stopped at 1.8 GB free, another session's
+  release build waiting. The same live lint then ran on dev builds of only
+  what it opens (`app_server`, `olo-preview`, `olo-fakesound` and the
+  apps changed, `CARGO_PROFILE_DEV_DEBUG=0`, `ui-lint --dev`). That
+  checkout also lacks `libghostty-vt.a` for `aarch64-linux-gnu`, which
+  isn't in the repository: `tools/build-ghostty-vt.sh` builds it, an
+  ignored file, and a copy of the main checkout's into the other
+  checkout survives `checkout-at`'s clean.
+- **Two commits of one day's journal entries, rebased, give the day
+  two headings.** Git joins `docs/journal/README.md` with no conflict,
+  but `tools/journal.py check` then fails ("a day's heading twice"):
+  `tools/journal.py redo` writes it again from `entries.json`.
 
 ## An ASUS ProArt PX13 under CachyOS (2026-12-11)
 
