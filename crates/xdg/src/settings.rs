@@ -105,6 +105,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "deskbar", tab: "Layout", group: "Position", name: "Displays", role: "ComboBox" },
     Setting { panel: "deskbar", tab: "Layout", group: "Applications", name: "Show a red dot for unread items", role: "CheckBox" },
     Setting { panel: "deskbar", tab: "Layout", group: "Applications", name: "Collapse apps on other workspaces", role: "CheckBox" },
+    Setting { panel: "deskbar", tab: "Layout", group: "Applications", name: "List running apps", role: "CheckBox" },
     Setting { panel: "deskbar", tab: "Widgets", group: "Widgets", name: "Widget", role: "ComboBox" },
     Setting { panel: "deskbar", tab: "Widgets", group: "Widgets", name: "Add", role: "Button" },
     Setting { panel: "deskbar", tab: "Widgets", group: "Widgets", name: "Remove", role: "Button" },

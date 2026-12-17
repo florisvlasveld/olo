@@ -10246,6 +10246,9 @@ List
 List View
 列表视图
 
+List running apps
+列出正在运行的应用
+
 List:
 列表：
 
