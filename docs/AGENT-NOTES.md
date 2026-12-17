@@ -5960,6 +5960,13 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   rewrote unrelated blocks of `input_handler.rs` and left
   `touch_input_tests.rs`, `singleton.rs` and `backlight.rs` changed in
   the tree. Read the commit's diff before a pull request.
+- **`pkill -x NAME` reaches the person's own programs too.** It stops
+  every process of that name in the account, not only a test desktop's.
+  Stopping a test desktop's Preferences with `pkill -x olo-preferences`
+  closed two Preferences windows on Floris's desktop (2026-12-17). Stop
+  a test desktop's program by its PID instead: `pgrep -x NAME`, then
+  keep the ones whose `WAYLAND_DISPLAY` in `/proc/PID/environ` is the
+  test desktop's, or end the whole test desktop with `tsession stop`.
 
 ## An ASUS ProArt PX13 under CachyOS (2026-12-11)
 
