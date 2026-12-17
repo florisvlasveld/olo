@@ -12363,6 +12363,9 @@ List
 List View
 सूची दृश्य
 
+List running apps
+चल रहे ऐप दिखाएँ
+
 List:
 सूची:
 
