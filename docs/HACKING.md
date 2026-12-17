@@ -1556,8 +1556,11 @@ links at once ran a 30 GiB laptop out of memory. Release builds the same
 (2026-11-15): Olo's crates keep line tables, dependencies none; of
 olo-kache's 290 MB, 258 had been debug info. The line tables stay in the
 executable, not split out (`split-debuginfo`): an installed copy's crash
-report needs them, and `target/` is swept. A release's programs keep
-their symbol table and not the line tables (`tools/release.sh`, below). On ben's machine,
+report needs them, and `target/` is swept. mold compresses them with
+zlib (`.cargo/config.toml`, 2026-12-11), which halves each app's size
+(olo-preferences went from 383 MB to 191 MB), and a backtrace still
+names file and line. A release's programs keep their symbol table and
+not the line tables (`tools/release.sh`, below). On ben's machine,
 `~/.cargo/config.toml` sets kache as rustc's wrapper; the workspace's
 `.cargo/config.toml` links with mold. kache's store keeps under its own
 limit (5% of the disk, at most 100 GiB, unless `local_max_size` in
