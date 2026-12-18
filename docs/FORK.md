@@ -51,6 +51,16 @@ way at the next.
    `tools/install-session.sh` builds the whole workspace, which this
    disk has no room for. Run the tests of what changed, then
    `tools/dev/sweep-target --remove`.
+
+   `--packages` only names packages the session already has programs
+   from, so it leaves out an app upstream has just added. The sync and
+   `--packages` both list such packages. Ask Floris about each one.
+   To install one, add its `-p PACKAGE` to the build once. To go
+   without it, run `git config --add olo.skip PACKAGE`, and neither
+   lists it again. Upstream's Olo Browser (packages `olo-browser` and
+   `olo-browser-engine`) can't run here yet. Its Ladybird engine ships
+   only for x86_64, and a release build without
+   `OLO_BROWSER_SIGNING_PUBLIC` refuses any engine.
 3. Install the build. The session watches `target/release`
    (`~/.local/share/olo/build-dir`), and Deskbar's tray offers the build
    once it has finished. Its Upgrade installs the newer programs and
