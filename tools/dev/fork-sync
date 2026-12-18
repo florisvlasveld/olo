@@ -10,11 +10,22 @@
 #                                   them in release: cargo build
 #                                   --release $(tools/dev/fork-sync --packages)
 #
+# --packages also names, on stderr, each package that builds olo-*
+# programs the session has none of, such as an app upstream has just
+# added. A build of only the installed packages would leave it out.
+# A sync names them too, when it has made `local` again.
+#
 # The branches (none of them `main` or `fork-only`) are kept in this
 # checkout's git config, never in the repository:
 #
 #   git config --add olo.mix BRANCH      mix a new pull request's branch in
 #   git config --unset olo.mix BRANCH    stop mixing it in
+#
+# So are the packages Floris has chosen to go without. fork-sync stops
+# naming those:
+#
+#   git config --add olo.skip PACKAGE    go without a package's programs
+#   git config --unset olo.skip PACKAGE  have it named again
 #
 # What it does, stopping at the first thing it can't do alone:
 #   1. Fetches `origin` (upstream) and `fork`.
@@ -33,21 +44,51 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 mapfile -t MIX < <(git config --get-all olo.mix || true)
+
+# The packages that build a program the session has installed, as `-p`
+# flags on stdout. The session installs every olo-* program a build
+# holds (crates/session/src/upgrade.rs, `candidates`), so a new program
+# in one of these packages arrives on its own. A new package doesn't, so
+# stderr names each package that builds olo-* programs the session has
+# none of, unless `olo.skip` lists it. A program that needs a feature
+# isn't counted, because a release build leaves it out too.
+packages() {
+    local bin
+    bin=$(dirname "$(command -v olo-session || echo "$HOME/.local/bin/olo-session")")
+    mapfile -t SKIP < <(git config --get-all olo.skip || true)
+    cargo metadata --no-deps --format-version 1 | /usr/bin/python3 -Ic '
+import json, os, sys
+have = {n for n in os.listdir(sys.argv[1]) if n.startswith("olo-")}
+skip = set(sys.argv[2:])
+build, missing = [], []
+for p in json.load(sys.stdin)["packages"]:
+    bins = [t for t in p["targets"] if "bin" in t["kind"]]
+    if any(t["name"] in have for t in bins):
+        build.append(p["name"])
+        continue
+    programs = sorted(t["name"] for t in bins if t["name"].startswith("olo-") and not t.get("required-features"))
+    if programs and p["name"] not in skip:
+        folder = os.path.relpath(os.path.dirname(p["manifest_path"]))
+        missing.append((p["name"], folder, " ".join(programs), p.get("description") or ""))
+print(" ".join("-p " + p for p in sorted(build)))
+if missing:
+    say = ["fork-sync: the session has no program from these packages, so --packages leaves them out:"]
+    for name, folder, programs, about in sorted(missing):
+        say.append(f"  {name} ({folder}): {programs}")
+        if about:
+            say.append(f"      {about}")
+    say.append("  To install one, add -p PACKAGE to the release build once. Deskbar then offers it with the")
+    say.append("  rest, and --packages names it from then on. To go without one: git config --add olo.skip PACKAGE")
+    print("\n".join(say), file=sys.stderr)' "$bin" "${SKIP[@]}"
+}
+
 case ${1:-} in
 --list)
     printf '%s\n' "${MIX[@]}" fork-only
     exit 0
     ;;
 --packages)
-    # (The programs the session installs from a build are named olo-*:
-    # crates/session/src/upgrade.rs, `newer`. Those it has, by the
-    # package that builds each, as cargo metadata says.)
-    BIN=$(dirname "$(command -v olo-session || echo "$HOME/.local/bin/olo-session")")
-    cargo metadata --no-deps --format-version 1 | /usr/bin/python3 -Ic '
-import json, os, sys
-have = {n for n in os.listdir(sys.argv[1]) if n.startswith("olo-")}
-packages = sorted({p["name"] for p in json.load(sys.stdin)["packages"] for t in p["targets"] if "bin" in t["kind"] and t["name"] in have})
-print(" ".join("-p " + p for p in packages))' "$BIN"
+    packages
     exit 0
     ;;
 "") ;;
@@ -100,3 +141,4 @@ if ! /usr/bin/python3 tools/journal.py check >/dev/null 2>&1; then
     git commit --quiet --no-verify -m "Journal: the index written again after the merges"
 fi
 echo "fork-sync: local is origin/main with ${MIX[*]} and fork-only; build it, then push"
+packages > /dev/null || true
