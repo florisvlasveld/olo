@@ -5981,6 +5981,14 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   a test desktop's program by its PID instead: `pgrep -x NAME`, then
   keep the ones whose `WAYLAND_DISPLAY` in `/proc/PID/environ` is the
   test desktop's, or end the whole test desktop with `tsession stop`.
+- **Leave `extensions.worktreeConfig` on while a worktree has a
+  `config.worktree`.** `git sparse-checkout` in a worktree turns the
+  setting on and keeps that worktree's sparse rules in
+  `.git/worktrees/NAME/config.worktree`. On 2026-12-19 an agent turned
+  it off after removing its own sparse worktree, which hid another
+  session's sparse rules from git. It was back on within minutes, before
+  a checkout there could fill in the 3187 paths those rules leave out.
+  Look first: `ls .git/worktrees/*/config.worktree`.
 
 ## An ASUS ProArt PX13 under CachyOS (2026-12-11)
 
