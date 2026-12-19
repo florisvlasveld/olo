@@ -5928,8 +5928,13 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   next (Floris, 2026-12-12: "We should remember to regularly free up
   space on the disk again"). That day a test build of `local`, whose
   `compress-debug-sections` branch gives every unit a new hash, took the
-  disk from 8.6 GB free to 292 KB, and the sweep then freed 6.7 GB. Stop
-  a long build when the disk runs low, by
+  disk from 8.6 GB free to 292 KB, and the sweep then freed 6.7 GB. The
+  sweep removes nothing while cargo builds into `debug` or `release`:
+  it takes cargo's lock files there and holds them while it removes. On
+  2026-12-19, before it did, a sweep ran during another session's clippy
+  run. It measured each package against the folders that build had just
+  written, so a folder the build was still using but hadn't written again
+  looked superseded. Stop a long build when the disk runs low, by
   its process group. A
   watchdog must watch the build's own process: `setsid CMD &` forks
   when the shell's child leads its process group, so `$!` is a process
