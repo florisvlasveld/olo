@@ -40,11 +40,27 @@ way at the next.
 
 1. Run `tools/dev/fork-sync`. It fetches both remotes, says which
    branches upstream has merged (take those off the list) and which no
-   longer merge cleanly (rebase those onto `origin/main`), rebases
-   `fork-only`, and makes `local` again. It needs a clean working tree,
-   so stash an uncommitted change first and bring it back after. Git's
-   "Auto-merging FILE" lines name files both sides changed. They aren't
-   conflicts: `fork-sync` stops at a conflict and says so.
+   longer merge cleanly, rebases `fork-only`, and makes `local` again.
+   It needs a clean working tree, so stash an uncommitted change first
+   and bring it back after. Git's "Auto-merging FILE" lines name files
+   both sides changed. They aren't conflicts: `fork-sync` stops at a
+   conflict and says so.
+
+   A pull request branch that no longer merges cleanly stays as it is.
+   Upstream merges the head it reviewed into a branch of its own and
+   resolves conflicts there, and it doesn't ask contributors to rebase.
+   A rebase would also replace commits upstream has already read. So
+   resolve the conflict in `local` alone: when `fork-sync` stops at the
+   merge, resolve it, commit, and run `fork-sync` again. Git rerere
+   records the resolution and repeats it at later syncs, and
+   `fork-sync` names the merges where it did. Run those branches' tests
+   after the build, because rerere repeats a resolution's text even
+   when the code around it has changed. Rebase a pull request branch
+   only when upstream asks for it, or when the branch changes anyway
+   for a review. Floris chose this on 2026-12-20, when #135, #149 and
+   #150 conflicted with upstream's `main`. This checkout keeps rerere's
+   resolutions for 180 days (`gc.rerereResolved`), where git's default
+   is 60, because a pull request can stay open that long.
 2. Look at `df -h /`: AGENT-NOTES says how much room a release build
    takes here. Then build what the session runs, in release:
    `cargo build --release $(tools/dev/fork-sync --packages)`.

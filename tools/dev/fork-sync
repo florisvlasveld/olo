@@ -30,14 +30,18 @@
 # What it does, stopping at the first thing it can't do alone:
 #   1. Fetches `origin` (upstream) and `fork`.
 #   2. Says which branches upstream has merged (they can come off the
-#      list) and which no longer merge into upstream's main cleanly (to
-#      rebase, so their pull requests stay mergeable).
+#      list) and which no longer merge into upstream's main cleanly.
+#      Those branches stay as they are, and their conflicts are resolved
+#      in `local` (docs/FORK.md says why).
 #   3. Rebases `fork-only` onto `origin/main`. A conflict stops it there,
 #      as `git rebase` leaves it; `git rebase --continue`, then run it
 #      again.
 #   4. Makes `local` again: `origin/main`, each branch of the list merged
 #      in, then `fork-only`, then the journal's index written again when
-#      the merges left it out of order.
+#      the merges left it out of order. Git rerere resolves a conflict it
+#      saw at an earlier sync the same way again, and the sync names those
+#      merges at the end, so their tests can be run after the build. A
+#      conflict rerere hasn't seen stops the sync.
 # It builds nothing and pushes nothing: docs/FORK.md, "Keeping up with
 # upstream", says what comes after.
 set -euo pipefail
@@ -114,8 +118,7 @@ for b in "${MIX[@]}"; do
     if git merge-base --is-ancestor "$b" origin/main; then
         echo "fork-sync: upstream has merged $b (git config --unset olo.mix $b)"
     elif ! git merge-tree --write-tree origin/main "$b" >/dev/null 2>&1; then
-        echo "fork-sync: $b no longer merges into origin/main cleanly; rebase it" >&2
-        exit 1
+        echo "fork-sync: $b no longer merges into origin/main cleanly; its merge into local resolves that, and the branch stays as it is"
     fi
 done
 
@@ -123,6 +126,7 @@ git checkout --quiet fork-only
 git rebase origin/main
 
 git checkout --quiet -B local origin/main
+REPLAYED=()
 for b in "${MIX[@]}" fork-only; do
     git merge-base --is-ancestor "$b" origin/main && continue
     if ! git merge --quiet --no-ff --no-verify --no-edit -m "Merge $b into local" "$b"; then
@@ -133,6 +137,7 @@ for b in "${MIX[@]}" fork-only; do
             exit 1
         fi
         git commit --quiet --no-verify --no-edit
+        REPLAYED+=("$b")
     fi
 done
 if ! /usr/bin/python3 tools/journal.py check >/dev/null 2>&1; then
@@ -141,4 +146,7 @@ if ! /usr/bin/python3 tools/journal.py check >/dev/null 2>&1; then
     git commit --quiet --no-verify -m "Journal: the index written again after the merges"
 fi
 echo "fork-sync: local is origin/main with ${MIX[*]} and fork-only; build it, then push"
+if ((${#REPLAYED[@]})); then
+    echo "fork-sync: git rerere resolved the merges of ${REPLAYED[*]} as at an earlier sync; run those branches' tests after the build"
+fi
 packages > /dev/null || true
