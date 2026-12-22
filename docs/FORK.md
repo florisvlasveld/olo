@@ -51,7 +51,15 @@ way at the next.
    resolves conflicts there, and it doesn't ask contributors to rebase.
    A rebase would also replace commits upstream has already read. So
    resolve the conflict in `local` alone: when `fork-sync` stops at the
-   merge, resolve it, commit, and run `fork-sync` again. Git rerere
+   merge, resolve it, commit it with `git commit --no-verify`, and run
+   `fork-sync` again with `bash <(git show
+   fork-only:tools/dev/fork-sync)`. Until `fork-only` is merged in, the
+   tree has neither `tools/dev/fork-sync` nor the fork's hooks. The
+   hooks are links into the tree, so a plain commit runs upstream's
+   pre-commit, which formats whole files and starts the layout lint. On
+   2026-12-22 it reformatted 17 of upstream's files, and its lint build
+   took 3 GB of disk before it was stopped. `fork-sync` commits its own
+   merges with `--no-verify` too. Git rerere
    records the resolution and repeats it at later syncs, and
    `fork-sync` names the merges where it did. Run those branches' tests
    after the build, because rerere repeats a resolution's text even

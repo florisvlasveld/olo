@@ -41,7 +41,8 @@
 #      the merges left it out of order. Git rerere resolves a conflict it
 #      saw at an earlier sync the same way again, and the sync names those
 #      merges at the end, so their tests can be run after the build. A
-#      conflict rerere hasn't seen stops the sync.
+#      conflict rerere hasn't seen stops the sync, and docs/FORK.md says
+#      how to go on.
 # It builds nothing and pushes nothing: docs/FORK.md, "Keeping up with
 # upstream", says what comes after.
 set -euo pipefail
@@ -133,7 +134,8 @@ for b in "${MIX[@]}" fork-only; do
         # (rerere.autoupdate stages a conflict resolved before; git merge
         # still stops for it.)
         if [[ -n $(git diff --name-only --diff-filter=U) ]]; then
-            echo "fork-sync: merging $b conflicts; resolve it and commit (git rerere keeps the resolution), then run this again" >&2
+            echo "fork-sync: merging $b conflicts. Resolve it and commit it with git commit --no-verify (git rerere keeps the resolution), then run this again: bash <(git show fork-only:tools/dev/fork-sync)" >&2
+            echo "fork-sync: until fork-only is merged, the tree's hooks are upstream's (a plain commit formats whole files and starts the layout lint), and tools/dev/fork-sync isn't there" >&2
             exit 1
         fi
         git commit --quiet --no-verify --no-edit
