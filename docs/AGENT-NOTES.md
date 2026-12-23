@@ -5906,6 +5906,21 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   whether a crate was checked again after an edit, compare that unit's
   `out` files with the source's time. A `cargo check` of the Shelf after
   an edit took under a second; it had been checked, not skipped.
+- **Two worktrees can't share a build folder** (`CARGO_BUILD_BUILD_DIR`;
+  cargo 1.102 nightly, 2026-12-23). A workspace crate gets the same unit
+  hash in every worktree, and its dep-info names its sources by relative
+  path. A build in one worktree therefore takes the unit another worktree
+  built whenever that unit is newer than its own sources, and its tests
+  run code from the other tree. Four builders shared the main checkout's
+  `target` for the second review of pull request #226 until one of them
+  saw it. Give each worktree a build folder of its own: a reflink copy
+  of `target/debug` (`cp -a --reflink=always`, which costs nothing
+  until written), then `git ls-files -z | xargs -0 touch` in the
+  worktree, so that no copied unit of a workspace crate is newer than
+  its sources. Afterwards, the workspace packages' folders in
+  `target/debug/build/` of the shared folder were removed, which left
+  the dependencies' units alone. Touching the main checkout's sources
+  instead would have made its release build stale as well.
 - **Under Olo Agent Armada, test desktops go in the agent's own
   folder:** `TSESSION_DIR=$TMPDIR/olo-dev tools/dev/tsession …` (the
   sessions in `desks/`, their sockets in `run/`). The daemon's rules
