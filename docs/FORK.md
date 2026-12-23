@@ -15,7 +15,9 @@ and what it describes are on the fork only, on the `fork-only` branch.
   rebased onto it at each sync. It holds `tools/dev/fork-sync`,
   `tools/dev/sweep-target`, the pre-commit hook's change (it formats
   only the lines a commit adds or changes, so upstream's lines stay as
-  upstream has them, and leaves a merge commit alone), this file, the
+  upstream has them, leaves a merge commit alone, and refuses a commit
+  when formatting those lines left a file that no longer parses or lost
+  a brace, which rustfmt's `--file-lines` can do), this file, the
   notes about this computer in AGENT-NOTES, and Deskbar's "List running
   applications" setting (`deskbar.list_apps`, in Preferences ▸ Deskbar).
   Upstream declined the setting with the Shelf in pull request #49.
