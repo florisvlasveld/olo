@@ -58,7 +58,45 @@ if [ ${#rust[@]} -gt 0 ]; then
         }
         END { flush() }')
     if [ -n "$lines" ]; then
+        # (rustfmt's `--file-lines` can break what it formats and still
+        # exit 0. Given one line of an `if`/`else` that was a closure's
+        # body, it joined the closure's first two lines and took out its
+        # closing brace (2026-12-23, crates/app_server/src/shell/snap.rs),
+        # and the commit reached a pull request unbuildable. So each file
+        # that parsed before must still parse after, with its braces,
+        # brackets and parentheses balanced as before. A file that fails
+        # is put back as it was and the commit is refused.)
+        kept=$(mktemp -d "${TMPDIR:-/var/tmp}/olo-precommit-XXXXXX")
+        parses() {
+            local err
+            err=$(rustfmt --unstable-features --config skip_children=true --check -- "$1" 2>&1 > /dev/null || true)
+            ! grep -q '^error' <<< "$err"
+        }
+        balance() {
+            local f=$1
+            echo "$(($(tr -cd '{' < "$f" | wc -c) - $(tr -cd '}' < "$f" | wc -c))) $(($(tr -cd '[' < "$f" | wc -c) - $(tr -cd ']' < "$f" | wc -c))) $(($(tr -cd '(' < "$f" | wc -c) - $(tr -cd ')' < "$f" | wc -c)))"
+        }
+        checked=()
+        for f in "${rust[@]}"; do
+            if parses "$f"; then
+                mkdir -p "$kept/$(dirname -- "$f")"
+                cp -p -- "$f" "$kept/$f"
+                checked+=("$f")
+            fi
+        done
         rustfmt --unstable-features --config skip_children=true --file-lines "[$lines]" "${rust[@]}"
+        broken=()
+        for f in "${checked[@]}"; do
+            if [ "$(balance "$f")" != "$(balance "$kept/$f")" ] || ! parses "$f"; then
+                cp -p -- "$kept/$f" "$f"
+                broken+=("$f")
+            fi
+        done
+        rm -rf -- "$kept"
+        if [ ${#broken[@]} -gt 0 ]; then
+            echo "pre-commit: rustfmt broke ${broken[*]} as it formatted the lines this commit changes (it no longer parsed, or lost a brace), so the file is back as it was. Format those lines by hand (rustfmt --check FILE shows what it wants), then commit with --no-verify." >&2
+            exit 1
+        fi
     fi
     if [ -n "$partial" ]; then
         echo "pre-commit: formatted, but these have unstaged changes too; check and stage them: $partial" >&2
