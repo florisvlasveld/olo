@@ -1003,6 +1003,20 @@ impl<B: Backend + 'static> AnvilState<B> {
                 self.set_window_unread(target, unread, clear_on_focus);
                 Reply::Ok
             }
+            Request::MarkWindowPrivate { id, private } => {
+                // (Taking a mark away is the person's alone, through the
+                // window menu: an app or an agent asking is refused.)
+                if !private && !conn.peer_is_ours("olo-palette") {
+                    return Some(Reply::Error { message: "Only the window menu can make a window public again.".into() });
+                }
+                match self.window_by_id(id) {
+                    Some(w) => {
+                        w.meta().marked_private.set(private);
+                        Reply::Ok
+                    }
+                    None => not_found(),
+                }
+            }
             Request::SetOnTop { id, on } => match self.window_by_id(id) {
                 Some(w) => {
                     self.set_on_top(&w, on);

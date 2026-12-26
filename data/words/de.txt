@@ -16678,11 +16678,17 @@ Die Aufzeichnung von Token Manager beiseitelegen und eine neue beginnen?
 Set before Olo kept who set them.
 Gesetzt, bevor Olo festhielt, wer sie setzt.
 
+Set by {}
+Festgelegt von {}
+
 Set by {} {}
 Gesetzt von {} {}
 
 Set by {}, and given under a line saying whose words they are.
 Gesetzt von {} und gegeben unter einer Zeile, die sagt, wessen Worte es sind.
+
+Set in {}
+Festgelegt in {}
 
 Set date and time automatically
 Datum und Uhrzeit automatisch einstellen
@@ -22005,6 +22011,9 @@ Fensteranordnung
 
 Window Buffers
 Fensterpuffer
+
+Window Private
+Privat
 
 Window Server
 Fensterserver
@@ -33885,6 +33894,12 @@ Immer schwebend
 Always float {}
 {} immer schweben lassen
 
+Always private
+Immer privat
+
+Always private {}
+{} immer privat halten
+
 App Rules
 Programmregeln
 
@@ -33968,6 +33983,9 @@ Olo behält die letzten 200, bis Sie sie löschen.
 
 Olo matches the app, title and text.
 Olo vergleicht Programm, Titel und Text.
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo bittet Zeiterfassungen und Assistenten, nichts über ein privates Fenster festzuhalten. Bildschirmfotos und Freigaben zeigen es weiterhin.
 
 Only errors show. Other notifications go to History.
 Nur Fehler erscheinen. Andere Mitteilungen stehen im Verlauf.

@@ -16678,11 +16678,17 @@ Token Manager का रिकॉर्ड अलग रखकर नया श�
 Set before Olo kept who set them.
 Olo के यह रखने से पहले सेट किया गया कि इन्हें किसने सेट किया।
 
+Set by {}
+{} द्वारा सेट किया गया
+
 Set by {} {}
 {} द्वारा {} सेट किया गया
 
 Set by {}, and given under a line saying whose words they are.
 {} द्वारा सेट किया गया, और एक पंक्ति के नीचे दिया जाता है जो बताती है कि ये शब्द किसके हैं।
+
+Set in {}
+{} में सेट किया गया
 
 Set date and time automatically
 तारीख और समय अपने आप तय करें
@@ -22005,6 +22011,9 @@ Window Arrangement
 
 Window Buffers
 विंडो के बफ़र
+
+Window Private
+निजी
 
 Window Server
 विंडो सर्वर
@@ -33886,6 +33895,12 @@ Always float
 Always float {}
 {} को हमेशा फ़्लोट करें
 
+Always private
+हमेशा निजी
+
+Always private {}
+{} को हमेशा निजी रखें
+
 App Rules
 ऐप के नियम
 
@@ -33969,6 +33984,9 @@ Olo आखिरी 200 सूचनाएँ तब तक रखता है 
 
 Olo matches the app, title and text.
 Olo ऐप, शीर्षक और टेक्स्ट मिलाता है।
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo समय ट्रैकर और सहायकों से कहता है कि वे निजी विंडो का कोई रिकॉर्ड न रखें। स्क्रीनशॉट और शेयर में यह अब भी दिखती है।
 
 Only errors show. Other notifications go to History.
 सिर्फ़ त्रुटियाँ दिखती हैं। बाकी सूचनाएँ इतिहास में जाती हैं।

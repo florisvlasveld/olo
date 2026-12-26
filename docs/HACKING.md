@@ -7160,9 +7160,11 @@ it.
   one on a `style::selection_plate`; a click chooses, a double click
   opens, or a click opens with `.click_opens()`; the arrows move it, and
   a choice's own key opens it; `RadioButton`s to agents; `height_for`
-  sizes it) with `Thumbnail { picture, color, label, key }` (a picture
-  made at the well's device size; `key`, "A", shown on the picture as a
-  key cap). `style::key_cap(g, top_left, key, palette)` draws a key that
+  sizes it) with `Thumbnail { picture, color, label, key, badge }` (a
+  picture made at the well's device size; `key`, "A", shown on the
+  picture as a key cap; `badge`, a word in a slate tag on the picture's
+  bottom left, read by agents as the choice's value: the share picker's
+  “Private” on a private window). `style::key_cap(g, top_left, key, palette)` draws a key that
   chooses something as app_server's keyboard hints and Twitcher do: the
   focused tab's yellow, its bevel and frame, the key bold, 16 points
   tall. Live pictures of windows and screens for such a picker:
@@ -15326,8 +15328,9 @@ window coming back where it was, a dialog or an alert stays as it would.
 The window menu's Always Open App on Workspace N sets it to the window's
 workspace (checked there; chosen again, cleared), and Preferences ▸
 Windows ▸ App Rules shows both rules for each app. Choose Current
-workspace to clear the assignment while keeping Always float. Remove Rule
-clears both for the selected app. Reset Floating clears only the floating
+workspace to clear the assignment while keeping Always float. Always
+private is the third rule there ("Private windows"). Remove Rule
+clears all three for the selected app. Reset Floating clears only the floating
 list. Add App shows installed apps. Both lists match the name or app ID.
 The Layout tab shows the preview beside the tiling settings. Placement &
 Dragging controls where windows open and how to move them.
@@ -22613,7 +22616,9 @@ olo-portal doesn't wait for it then.
   portal can't tell, as for unsandboxed apps), the screens and the
   windows (not minimized; under Screens and Windows headings when both
   are offered, the windows scrolling past two rows) as `ThumbnailPicker`s
-  (radio buttons to agents) of live thumbnails, and Cancel / Share
+  (radio buttons to agents) of live thumbnails, a private window's
+  marked “Private” (`Thumbnail::badge`, so nobody shares it by
+  accident), and Cancel / Share
   (Enter, Escape, or a double click). Screens' wells take the first
   screen's shape (192×108 for 16:9), windows' are 160×100, all whole
   device pixels at every quarter scale; a worker keeps a capture of each,
@@ -33743,6 +33748,29 @@ What Olo itself keeps out:
   (`airplay::Shown::window`).
 - The palette's ask sends no window context when the window in front is
   private.
+
+The person can make a window private too, and only the person makes it
+public again. `private` is true when any of these says so: the app's
+tag, the person's mark, the Always private list, or a private parent. An
+app takes away only its own tag.
+
+- Private, under Rename Window… in every window's tab menu, marks the
+  window (`Request::MarkWindowPrivate`, `WindowInfo::marked_private`)
+  until the person takes the mark away or the window closes. Any program
+  may mark a window. app_server takes a mark away only when the window
+  menu (olo-palette) asks, so neither the window's app nor an agent can.
+  The saved layout keeps the mark over an app_server restart. Where
+  something else makes the window private, the item is checked and
+  dimmed, with a note saying what does: “Set in Preferences ▸ Windows”
+  for the list, “Set by {app}” for the app's tag. A dialog of a private
+  window has no note.
+- Always private, a column of Preferences ▸ Windows ▸ App Rules,
+  lists apps by window app ID (`Settings::always_private`). None means
+  Olo's own list (`ALWAYS_PRIVATE`: Olo Passwords), and app_server tells
+  clients the list in full, so Preferences' Revert and Defaults send one.
+  A client built before the list leaves it out, and app_server keeps the
+  list it has. A window of a listed app is private from its first
+  listing, and a change to the list reaches open windows at once.
 
 ## The emoji picker (apps/emoji-picker, app_server insert.rs)
 

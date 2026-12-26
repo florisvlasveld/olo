@@ -16600,11 +16600,17 @@ Set aside Token Manager’s record and start a new one?
 Set before Olo kept who set them.
 在 Olo 记录设置者之前设置。
 
+Set by {}
+由 {} 设置
+
 Set by {} {}
 {} 于{}设置
 
 Set by {}, and given under a line saying whose words they are.
 由 {} 设置，并在一行说明这是谁的话的文字下提供。
+
+Set in {}
+在 {} 中设置
 
 Set date and time automatically
 自动设置日期与时间
@@ -21906,6 +21912,9 @@ Window Arrangement
 
 Window Buffers
 窗口缓冲区
+
+Window Private
+隐私
 
 Window Server
 窗口服务器
@@ -33568,6 +33577,12 @@ Always float
 Always float {}
 始终浮动显示 {}
 
+Always private
+始终隐私
+
+Always private {}
+始终将 {} 设为隐私
+
 App Rules
 应用规则
 
@@ -33651,6 +33666,9 @@ Olo 会保留最近的 200 条通知，直到你清除它们。
 
 Olo matches the app, title and text.
 Olo 会比对应用、标题和正文。
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo 会要求时间追踪工具和助手不记录隐私窗口的任何内容。截图和屏幕共享仍会显示它。
 
 Only errors show. Other notifications go to History.
 仅显示错误。其他通知会移到历史记录。

@@ -16678,11 +16678,17 @@ Het overzicht van Token Manager opzijzetten en een nieuw beginnen?
 Set before Olo kept who set them.
 Ingesteld voordat Olo bijhield wie ze instelde.
 
+Set by {}
+Ingesteld door {}
+
 Set by {} {}
 Ingesteld door {} {}
 
 Set by {}, and given under a line saying whose words they are.
 Ingesteld door {}, en gegeven onder een regel die zegt van wie de woorden zijn.
+
+Set in {}
+Ingesteld in {}
 
 Set date and time automatically
 Datum en tijd automatisch instellen
@@ -22005,6 +22011,9 @@ Vensterindeling
 
 Window Buffers
 Vensterbuffers
+
+Window Private
+Privé
 
 Window Server
 Vensterserver
@@ -33885,6 +33894,12 @@ Altijd zwevend
 Always float {}
 {} altijd laten zweven
 
+Always private
+Altijd privé
+
+Always private {}
+{} altijd privé houden
+
 App Rules
 Appregels
 
@@ -33968,6 +33983,9 @@ Olo bewaart de laatste 200 tot je ze wist.
 
 Olo matches the app, title and text.
 Olo vergelijkt de app, titel en tekst.
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo vraagt tijdregistratie-apps en assistenten niets van een privévenster bij te houden. Schermafbeeldingen en gedeelde schermen tonen het nog steeds.
 
 Only errors show. Other notifications go to History.
 Alleen fouten verschijnen. Andere meldingen gaan naar Geschiedenis.

@@ -241,6 +241,10 @@ pub struct WindowMeta {
     /// Something unread in it, as its app says (`Request::SetWindowUnread`):
     /// the red dot on its tab, and since when it's been fading.
     pub unread: Cell<Option<Unread>>,
+    /// The person marked it private (its tab menu's Private,
+    /// `Request::MarkWindowPrivate`), until they take the mark away or it
+    /// closes; kept over a restart with its place (`Placement`).
+    pub marked_private: Cell<bool>,
     /// Its glow's pieces, as drawn for its size and look.
     pub glow_pieces: RefCell<crate::shell::glow::Glow>,
     /// Moved, sized or sent elsewhere on purpose (by hand, a shortcut, an
@@ -454,6 +458,7 @@ impl WindowElement {
             focus_zoomed: Cell::new(false),
             glow: Cell::new(None),
             unread: Cell::new(None),
+            marked_private: Cell::new(false),
             glow_pieces: Default::default(),
             moved_on_purpose: Cell::new(false),
             resize_in_hand: Cell::new(false),
@@ -1829,6 +1834,10 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
         settings.chrome.use_installed = current.chrome.use_installed;
         settings.chrome.omitted.0 = false;
     }
+    // The Always private list, from a client built before it.
+    if settings.always_private.is_none() {
+        settings.always_private = current.always_private.clone();
+    }
     // The hot corners, from a client built before them.
     if settings.hot_corners.is_none() {
         settings.hot_corners = current.hot_corners.clone();
@@ -2230,15 +2239,28 @@ impl<B: Backend + 'static> AnvilState<B> {
     }
 
     /// Window `w` is private (`WindowInfo::private`): its app put the word
-    /// `private` in its xdg-toplevel-tag, or a window it was opened from
-    /// (its xdg parent: a dialog's window, that window's) is private.
+    /// `private` in its xdg-toplevel-tag, the person marked it, or its app
+    /// is on their Always private list (`Settings::always_private`); or
+    /// the window it was opened from (its xdg parent: a dialog's window,
+    /// that window's) is private.
     pub(crate) fn is_private(&self, w: &WindowElement) -> bool {
         use smithay::wayland::{compositor, shell::xdg::XdgToplevelSurfaceData, xdg_toplevel_tag::XdgToplevelTagSurfaceData};
+        // (The person's own list in Rescue too: Rescue's settings are Olo's.)
+        let settings = self.rescue.as_ref().map_or(&self.settings, |r| &r.real);
+        if w.meta().marked_private.get() || settings.always_private(&w.app_id()) {
+            return true;
+        }
         let mut surface = w.wl_surface().map(|s| s.into_owned());
         // (A few parents deep at most: a client that makes its windows
         // each other's parents gets no answer from a loop.)
-        for _ in 0..8 {
+        for depth in 0..8 {
             let Some(s) = surface else { return false };
+            if depth > 0
+                && let Some(parent) = self.window_for_surface(&s)
+                && (parent.meta().marked_private.get() || settings.always_private(&parent.app_id()))
+            {
+                return true;
+            }
             let (private, parent) = compositor::with_states(&s, |states| {
                 let tag = states.data_map.get::<XdgToplevelTagSurfaceData>().and_then(|d| d.tag());
                 let parent = states.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|role| role.parent.clone()));
@@ -2298,6 +2320,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     }),
                     kept,
                     private: self.is_private(&w),
+                    marked_private: meta.marked_private.get(),
                     group: place.map(|(g, _)| g),
                     groupable: self.groupable(&w),
                     tiled: Self::tile_state(&w).0.is_some(),

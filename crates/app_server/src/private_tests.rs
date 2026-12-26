@@ -182,3 +182,73 @@ fn a_private_title_stays_out_of_the_saved_layout() {
         assert!(!saved.contains("Bank statement"), "a private window's title was saved");
     });
 }
+
+/// A window the person made private stays private, whatever its app or an
+/// agent says, until they take the mark away; an app on their Always
+/// private list is private from its first listing, and the list's change
+/// reaches the window at once. The mark is kept when app_server is
+/// replaced (an upgrade, a restart).
+#[test]
+fn a_window_the_person_made_private_stays_private_whatever_its_app_says() {
+    isolated("input_handler::touch_input_tests::private_tests::a_window_the_person_made_private_stays_private_whatever_its_app_says", || {
+        let mut rig = Rig::start();
+        let mut tracker = rig.request_ok(Request::SubscribeTo { events: vec![EventKind::Focus] });
+        let mut notes = Window::framed(&mut rig, 0);
+        let element = rig.state.all_windows().into_iter().find(|w| w.app_id() == "olo.test.touch-0").unwrap();
+        let id = element.id();
+        rig.state.focus_window(&element);
+        changes_until(&mut rig, &mut tracker, |w| w.title == "Amber" && w.focused && !w.private);
+        let (palette, _) = crate::ipc::Conn::test_pair();
+        palette.test_peer(Some(1), true);
+        let (app, _) = crate::ipc::Conn::test_pair();
+        app.test_peer(Some(2), false);
+        let ask = |rig: &mut Rig, conn: &std::rc::Rc<crate::ipc::Conn>, private: bool| rig.state.handle_ipc(Request::MarkWindowPrivate { id, private }, conn);
+
+        // Its app tags it, the person marks it (the focus's follower
+        // hears it at once), and the app's own word goes: still private.
+        notes.tag(&mut rig, "private");
+        assert!(matches!(ask(&mut rig, &palette, true), Some(Reply::Ok)));
+        changes_until(&mut rig, &mut tracker, |w| w.id == id && w.private && w.marked_private);
+        notes.tag(&mut rig, "");
+        assert!(listed(&mut rig, "Amber").private, "the app's tag taken away made the person's private window public");
+
+        // Neither the app nor an agent takes the person's mark away.
+        assert!(matches!(ask(&mut rig, &app, false), Some(Reply::Error { .. })));
+        assert!(listed(&mut rig, "Amber").private, "a program other than the window menu took the person's mark away");
+
+        // Kept over a new app_server, as the window comes back.
+        element.meta().placed.set(true);
+        let saved = rig.state.placement_of(&element, None).unwrap();
+        drop((notes, tracker, element, ask));
+        drop(rig);
+        let mut rig = Rig::start();
+        let mut tracker = rig.request_ok(Request::SubscribeTo { events: vec![EventKind::Focus] });
+        rig.state.layout = vec![crate::layout::Placement { client: None, ..saved }];
+        let _notes = Window::framed(&mut rig, 0);
+        let element = rig.state.all_windows().into_iter().find(|w| w.app_id() == "olo.test.touch-0").unwrap();
+        let id = element.id();
+        assert!(listed(&mut rig, "Amber").private, "the person's mark was lost with the app_server it was made in");
+
+        // The window menu takes it away: the focus's follower hears it.
+        rig.state.focus_window(&element);
+        assert!(matches!(rig.state.handle_ipc(Request::MarkWindowPrivate { id, private: false }, &palette), Some(Reply::Ok)));
+        changes_until(&mut rig, &mut tracker, |w| w.id == id && w.focused && !w.private);
+
+        // Its app put on the Always private list: private at once, and
+        // an older Preferences' save, which has no list, keeps it.
+        let mut settings = rig.state.settings.clone();
+        settings.always_private = Some(vec!["olo.test.touch-0".into()]);
+        rig.state.set_settings(settings);
+        changes_until(&mut rig, &mut tracker, |w| w.id == id && w.private && !w.marked_private);
+        let mut older = serde_json::to_value(&rig.state.settings).unwrap();
+        older.as_object_mut().unwrap().remove("always_private");
+        rig.state.set_settings(serde_json::from_value(older).unwrap());
+        assert!(listed(&mut rig, "Amber").private, "a save from a Preferences built before the list emptied it");
+
+        // Taken off the list: public again.
+        let mut settings = rig.state.settings.clone();
+        settings.always_private = Some(Vec::new());
+        rig.state.set_settings(settings);
+        changes_until(&mut rig, &mut tracker, |w| w.id == id && !w.private);
+    });
+}

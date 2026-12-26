@@ -5531,8 +5531,10 @@ Set Up…
 Set aside as {}, beside it: Token Manager keeps a new record from now.
 Set aside Token Manager’s record and start a new one?
 Set before Olo kept who set them.
+Set by {}
 Set by {} {}
 Set by {}, and given under a line saying whose words they are.
+Set in {}
 Set date and time automatically
 Set for the whole computer by {}{}.
 Set up ({} looks).
@@ -7300,6 +7302,7 @@ Wind {}{}, gusts {}
 Window
 Window Arrangement
 Window Buffers
+Window Private
 Window Server
 Window Size
 Window on a Background
@@ -11188,6 +11191,8 @@ After:
 Alerts
 Always float
 Always float {}
+Always private
+Always private {}
 App Rules
 Applies to standard and floating windows.
 Apply immediately
@@ -11216,6 +11221,7 @@ No app rules
 No matching apps
 Olo keeps the last 200 until you clear them.
 Olo matches the app, title and text.
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
 Only errors show. Other notifications go to History.
 Open on
 Open {} on

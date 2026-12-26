@@ -6147,9 +6147,15 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   have linked it. Build a worktree with a target folder of its own under
   `/var/tmp` (kache makes it seconds); if it happened, `cargo clean
   --release -p` each crate the worktree's build compiled (its
-  `Compiling … (/var/tmp/…)` lines). The release bench of passing a
-  request on is `cargo test --release -p olo-token-pool --test intercept
-  pass_on_cost -- --ignored --nocapture`.
+  `Compiling … (/var/tmp/…)` lines). Its tests also read the main
+  checkout's `data/` (`olo_xdg::data_dirs` walks up from the test
+  binary), so a word or icon the worktree changed is missing there: on
+  2026-12-19 Preferences' layout lint failed “Token Manager has no
+  German window title” against the main checkout's older catalogs, and
+  passed with `OLO_DATA` set to the worktree's `data`. The release
+  bench of passing a request on is `cargo test --release -p
+  olo-token-pool --test intercept pass_on_cost -- --ignored
+  --nocapture`.
 - **Dependency build units vanishing from `target/release`: explained
   (2026-11-19).** It was Olo's own nightly sweep (`tools/dev/sweep`,
   `olo-sweep.timer`, between 00:00 and 01:00): it took a unit's

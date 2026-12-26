@@ -16600,11 +16600,17 @@ Token Manager の記録を別に保管して、新しい記録を始めますか
 Set before Olo kept who set them.
 Olo が設定者を記録する前に設定されました。
 
+Set by {}
+{}が設定
+
 Set by {} {}
 {}が{}に設定
 
 Set by {}, and given under a line saying whose words they are.
 {}が設定。誰の言葉かを示す行の下に渡されます。
+
+Set in {}
+{}で設定
 
 Set date and time automatically
 日付と時刻を自動設定
@@ -21906,6 +21912,9 @@ Window Arrangement
 
 Window Buffers
 ウィンドウのバッファー
+
+Window Private
+プライベート
 
 Window Server
 ウィンドウサーバー
@@ -33568,6 +33577,12 @@ Always float
 Always float {}
 {} を常にフロート
 
+Always private
+常にプライベート
+
+Always private {}
+{} を常にプライベートに
+
 App Rules
 アプリ別のルール
 
@@ -33651,6 +33666,9 @@ Olo keeps the last 200 until you clear them.
 
 Olo matches the app, title and text.
 アプリ、タイトル、本文が同じ通知をまとめます。
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo は、タイムトラッカーとアシスタントにプライベートウィンドウを記録しないよう求めます。スクリーンショットと画面共有には引き続き表示されます。
 
 Only errors show. Other notifications go to History.
 エラーだけを表示します。その他の通知は履歴に入ります。

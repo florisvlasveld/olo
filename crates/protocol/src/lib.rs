@@ -282,6 +282,15 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         clear_on_focus: bool,
     },
+    /// The person marks window `id` private, or takes their mark away, as
+    /// its tab menu's Private does ([`WindowInfo::marked_private`]). Any
+    /// program may mark a window; only the window menu takes a mark away,
+    /// so neither the window's app nor an agent makes public again what
+    /// the person made private.
+    MarkWindowPrivate {
+        id: WindowId,
+        private: bool,
+    },
     /// Keep a window above the others on its workspace (`on`: or not;
     /// left out, the other way), as its menu's Always on Top.
     SetOnTop {
@@ -2034,9 +2043,16 @@ pub struct WindowInfo {
     /// still shows on screen and in a screenshot. Always written, `false`
     /// too, so a reader can tell an app_server from before it (no field)
     /// from a window that isn't private. It changes with the title in the
-    /// same event, never after it.
+    /// same event, never after it. The person can make a window private
+    /// too ([`Self::marked_private`], and Preferences' Always private
+    /// list, [`Settings::always_private`]): `private` is true when any of
+    /// these says so.
     #[serde(default)]
     pub private: bool,
+    /// The person marked the window private (its tab menu's Private,
+    /// [`Request::MarkWindowPrivate`]): only they take the mark away.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marked_private: bool,
     /// The group it is in on screen, sharing a frame with the others with
     /// this number, each its own tab along the top. An app's windows are
     /// grouped by themselves; any window can be put in a group or taken
@@ -2696,6 +2712,43 @@ pub struct Settings {
     /// Deskbar's live widgets (Preferences ▸ Deskbar).
     #[serde(default = "deskbar::DeskbarSettings::deserialized_omitted")]
     pub deskbar: deskbar::DeskbarSettings,
+    /// The apps whose windows are always private (`WindowInfo::private`),
+    /// by window app ID. None: [`ALWAYS_PRIVATE`], Olo's own list, until
+    /// the person changes it; a client built before the list leaves it
+    /// out, and app_server keeps the list it has. Read it with
+    /// [`Settings::always_private`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub always_private: Option<Vec<String>>,
+}
+
+/// The apps whose windows are always private until the person changes
+/// the list ([`Settings::always_private`]): Olo Passwords.
+pub const ALWAYS_PRIVATE: &[&str] = &["olo.passwords"];
+
+impl Settings {
+    /// Whether the windows of app `app_id` are always private (the
+    /// person's list, or Olo's own until they change it).
+    pub fn always_private(&self, app_id: &str) -> bool {
+        match &self.always_private {
+            Some(apps) => apps.iter().any(|a| a == app_id),
+            None => ALWAYS_PRIVATE.contains(&app_id),
+        }
+    }
+
+    /// The apps whose windows are always private, as listed.
+    pub fn always_private_apps(&self) -> Vec<String> {
+        self.always_private.clone().unwrap_or_else(|| ALWAYS_PRIVATE.iter().map(|a| (*a).to_owned()).collect())
+    }
+
+    /// Puts app `app_id` on the Always private list, or takes it off.
+    pub fn set_always_private(&mut self, app_id: &str, private: bool) {
+        let mut apps = self.always_private_apps();
+        apps.retain(|a| a != app_id);
+        if private {
+            apps.push(app_id.to_owned());
+        }
+        self.always_private = Some(apps);
+    }
 }
 
 /// Preferences ▸ AI: how Olo reaches models, and its AI features.
@@ -5059,6 +5112,7 @@ impl Default for Settings {
             security: SecuritySettings::default(),
             ai: AiSettings::default(),
             deskbar: deskbar::DeskbarSettings::default(),
+            always_private: None,
         }
     }
 }

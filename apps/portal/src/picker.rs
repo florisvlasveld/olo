@@ -59,6 +59,8 @@ pub struct Item {
     /// Its size (pixels or logical: only its shape counts here).
     pub size: (u32, u32),
     pub source: Source,
+    /// A private window (`WindowInfo::private`): its thumbnail says so.
+    pub private: bool,
 }
 
 /// A picture of an item, shrunk for its thumbnail (what the picker is
@@ -208,9 +210,12 @@ pub fn open(ask: Ask, mut screens: Vec<Item>, mut windows: Vec<Item>) -> WindowH
             looking: true,
             scroll: ScrollHandle::new(),
         };
-        // Each picture as it comes.
+        // Each picture as it comes (none in a test: no app_server to
+        // capture from).
         let mut picker = picker;
-        picker.live = Some(picker.watch(cx.messenger()));
+        if !cfg!(test) {
+            picker.live = Some(picker.watch(cx.messenger()));
+        }
         picker
     })
 }
@@ -249,7 +254,8 @@ impl Picker {
     }
 
     fn thumbnails(&self, items: &[Item]) -> Vec<Thumbnail> {
-        items.iter().map(|i| Thumbnail { picture: self.pictures.get(&i.key).cloned(), color: None, label: SharedString::from(i.label.clone()), key: None }).collect()
+        let badge = |i: &Item| i.private.then(|| SharedString::from(olo_kit::words::tr_keyed("Window Private", "Private")));
+        items.iter().map(|i| Thumbnail { picture: self.pictures.get(&i.key).cloned(), color: None, label: SharedString::from(i.label.clone()), key: None, badge: badge(i) }).collect()
     }
 
     /// A grid of `items` to choose from: a click chooses, a double click
@@ -369,11 +375,11 @@ mod tests {
     use super::*;
 
     fn screen(w: u32, h: u32) -> Item {
-        Item { key: "DP-1".into(), label: "Studio Display".into(), size: (w, h), source: Source::Output(Some("DP-1".into())) }
+        Item { key: "DP-1".into(), label: "Studio Display".into(), size: (w, h), source: Source::Output(Some("DP-1".into())), private: false }
     }
 
     fn window(id: u64) -> Item {
-        Item { key: format!("window:{id}"), label: "Terminal".into(), size: (800, 500), source: Source::Window { id, app_id: "olo.terminal".into(), title: "Terminal".into() } }
+        Item { key: format!("window:{id}"), label: "Terminal".into(), size: (800, 500), source: Source::Window { id, app_id: "olo.terminal".into(), title: "Terminal".into() }, private: false }
     }
 
     /// Two lines of text, whatever the width (enough to lay it out by).
@@ -408,5 +414,27 @@ mod tests {
         let (_, (_, many)) = layout(&[screen(5120, 2880)], &windows, "", SCREENS | WINDOWS, 0, text);
         let (_, (_, six)) = layout(&[screen(5120, 2880)], &windows[..6], "", SCREENS | WINDOWS, 0, text);
         assert!(with > h && many > with && many == six);
+    }
+
+    /// A private window's choice says so, on its picture and to an agent
+    /// as the choice's value, so nobody shares it by accident; the
+    /// others say nothing more.
+    #[test]
+    fn a_private_window_is_marked_private_in_the_picker() {
+        let _lint = olo_kit::lint::Lint::new();
+        let (reply, _answer) = async_channel::bounded(1);
+        let ask = Ask { request: String::new(), app: "Meet".into(), parent: String::new(), types: WINDOWS, control: 0, reply };
+        let vault = Item { label: "Vault".into(), private: true, ..window(3) };
+        let picker = open(ask, Vec::new(), vec![window(2), vault]);
+        let (tx, rx) = std::sync::mpsc::channel();
+        picker.update(move |_, cx| {
+            cx.after_flush(move |cx| {
+                let _ = tx.send(cx.agent_nodes().into_iter().filter(|n| n.role == "RadioButton").map(|n| (n.name.unwrap_or_default().to_string(), n.value.map(|v| v.to_string()))).collect::<Vec<_>>());
+            });
+            cx.invalidate();
+        });
+        let choices = rx.recv_timeout(std::time::Duration::from_secs(75)).expect("hit the hang guard waiting for the picker");
+        assert_eq!(choices, [("Terminal".to_owned(), None), ("Vault".to_owned(), Some("Private".to_owned()))]);
+        picker.close();
     }
 }

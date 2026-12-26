@@ -349,6 +349,23 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:21* — The kit can ask once about all of an app's unsaved documents, a row for each: the folder it is saved in, or the name of the new file. Save All saves them one at a time. After 400 ms it says how far it has got, with Stop. A save that fails gives its reason on its row, and nothing is closed. StyledEdit starts asking it in a later change; these pictures are from the kit's saveall example.
 
 ![One question about several unsaved documents](2026-12-19/042102-one-question-about-several-unsaved-documents.png)
+### A private window in the share picker
+
+*08:22* — The share picker tags a private window's thumbnail “Private”, so nobody shares it by accident.
+
+![A private window in the share picker](2026-12-19/082202-a-private-window-in-the-share-picker.png)
+
+### Always private in App Rules
+
+*08:22* — Preferences ▸ Windows ▸ App Rules has an Always private column. Olo Passwords is on the list until the person changes it, and a change reaches open windows at once.
+
+![Always private in App Rules](2026-12-19/082201-always-private-in-app-rules.png)
+
+### Private in the tab menu
+
+*08:22* — Every window's tab menu has a checkable Private item under Rename Window…. Left: a window the person marked private. Right: Passwords, made private by the Always private list, so the item is ticked and dimmed and a note says where the rule is set.
+
+![Private in the tab menu](2026-12-19/082200-private-in-the-tab-menu.png)
 
 ### Quick Look and Viewer: arrows step, page keys scroll
 

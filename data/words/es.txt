@@ -16678,11 +16678,17 @@ Set aside Token Manager’s record and start a new one?
 Set before Olo kept who set them.
 Puesto antes de que Olo guardara quién las pone.
 
+Set by {}
+Establecido por {}
+
 Set by {} {}
 Puesto por {} {}
 
 Set by {}, and given under a line saying whose words they are.
 Puesto por {}, y dado bajo una línea que dice de quién son las palabras.
+
+Set in {}
+Establecido en {}
 
 Set date and time automatically
 Ajustar la fecha y la hora automáticamente
@@ -22005,6 +22011,9 @@ Disposición de ventanas
 
 Window Buffers
 Búferes de las ventanas
+
+Window Private
+Privada
 
 Window Server
 Servidor de ventanas
@@ -33890,6 +33899,12 @@ Siempre flotante
 Always float {}
 Mantener {} siempre flotante
 
+Always private
+Siempre privada
+
+Always private {}
+Mantener {} siempre en privado
+
 App Rules
 Reglas por aplicación
 
@@ -33973,6 +33988,9 @@ Olo conserva las últimas 200 hasta que las borres.
 
 Olo matches the app, title and text.
 Olo compara la aplicación, el título y el texto.
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo pide a las apps de seguimiento del tiempo y a los asistentes que no guarden nada de una ventana privada. Las capturas de pantalla y las pantallas compartidas la siguen mostrando.
 
 Only errors show. Other notifications go to History.
 Solo se muestran los errores. Las demás notificaciones van al Historial.

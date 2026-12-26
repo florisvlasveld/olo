@@ -470,7 +470,7 @@ impl View for Chooser {
             .enumerate()
             .map(|(i, w)| {
                 let label = self.emails.get(&w.id).filter(|e| !e.is_empty()).cloned().unwrap_or_else(|| short_title(&w.title));
-                Thumbnail { picture: self.pictures.get(&w.id).cloned(), color: None, label: SharedString::from(label), key: letter(i).map(SharedString::from) }
+                Thumbnail { picture: self.pictures.get(&w.id).cloned(), color: None, label: SharedString::from(label), key: letter(i).map(SharedString::from), badge: None }
             })
             .collect();
         let k = self.windows.len().clamp(1, COLUMNS);

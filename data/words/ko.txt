@@ -16600,11 +16600,17 @@ Token Manager의 기록을 따로 두고 새로 시작할까요?
 Set before Olo kept who set them.
 Olo가 설정한 사람을 기록하기 전에 설정되었습니다.
 
+Set by {}
+{}이(가) 설정
+
 Set by {} {}
 {}이(가) {} 설정
 
 Set by {}, and given under a line saying whose words they are.
 {}이(가) 설정했으며, 누구의 말인지 알리는 줄 아래에 전달됩니다.
+
+Set in {}
+{}에서 설정
 
 Set date and time automatically
 날짜 및 시간 자동 설정
@@ -21906,6 +21912,9 @@ Window Arrangement
 
 Window Buffers
 창 버퍼
+
+Window Private
+비공개
 
 Window Server
 창 서버
@@ -33568,6 +33577,12 @@ Always float
 Always float {}
 {} 항상 띄우기
 
+Always private
+항상 비공개
+
+Always private {}
+{} 항상 비공개
+
 App Rules
 앱 규칙
 
@@ -33651,6 +33666,9 @@ Olo keeps the last 200 until you clear them.
 
 Olo matches the app, title and text.
 Olo가 앱, 제목, 내용을 비교합니다.
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo는 시간 추적 앱과 어시스턴트에 비공개 창을 기록하지 않도록 요청합니다. 스크린샷과 화면 공유에는 계속 표시됩니다.
 
 Only errors show. Other notifications go to History.
 오류만 표시합니다. 다른 알림은 기록으로 이동합니다.

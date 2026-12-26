@@ -16678,11 +16678,17 @@ Mettere da parte il registro di Token Manager e iniziarne uno nuovo?
 Set before Olo kept who set them.
 Impostato prima che Olo registrasse chi le imposta.
 
+Set by {}
+Impostato da {}
+
 Set by {} {}
 Impostato da {} {}
 
 Set by {}, and given under a line saying whose words they are.
 Impostato da {}, e dato sotto una riga che dice di chi sono le parole.
+
+Set in {}
+Impostato in {}
 
 Set date and time automatically
 Imposta data e ora automaticamente
@@ -22005,6 +22011,9 @@ Disposizione delle finestre
 
 Window Buffers
 Buffer delle finestre
+
+Window Private
+Privata
 
 Window Server
 Server delle finestre
@@ -33890,6 +33899,12 @@ Sempre mobile
 Always float {}
 Mantieni {} sempre mobile
 
+Always private
+Sempre privata
+
+Always private {}
+Mantieni {} sempre in privato
+
 App Rules
 Regole per app
 
@@ -33973,6 +33988,9 @@ Olo conserva le ultime 200 finché non le cancelli.
 
 Olo matches the app, title and text.
 Olo confronta app, titolo e testo.
+
+Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.
+Olo chiede alle app di monitoraggio del tempo e agli assistenti di non conservare nulla di una finestra privata. Istantanee e condivisioni la mostrano comunque.
 
 Only errors show. Other notifications go to History.
 Appaiono solo gli errori. Le altre notifiche vanno nella cronologia.

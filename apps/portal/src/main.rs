@@ -103,6 +103,9 @@ pub struct Shareable {
     /// Where it is and how big, in the desktop's logical coordinates.
     pub position: (i32, i32),
     pub logical: (i32, i32),
+    /// A private window (`WindowInfo::private`): marked so in the picker,
+    /// so nobody shares it by accident.
+    pub private: bool,
 }
 
 /// The screens, then the windows (not minimized, nor our own), as
@@ -111,7 +114,7 @@ pub fn shareables() -> Vec<Shareable> {
     use olo_protocol::{Client, Reply, Request};
     let mut all: Vec<Shareable> = screens()
         .into_iter()
-        .map(|s| Shareable { key: s.output.clone(), label: s.label, window: false, source: capture::Source::Output(Some(s.output)), size: s.size, position: s.position, logical: s.logical })
+        .map(|s| Shareable { key: s.output.clone(), label: s.label, window: false, source: capture::Source::Output(Some(s.output)), size: s.size, position: s.position, logical: s.logical, private: false })
         .collect();
     // The agent screens running, on the person's own display: an agent's
     // screen shared into a call, captured from its own app_server.
@@ -126,6 +129,7 @@ pub fn shareables() -> Vec<Shareable> {
                 size: s.size,
                 position: (0, 0),
                 logical: (w, h),
+                private: false,
             });
         }
     }
@@ -133,6 +137,7 @@ pub fn shareables() -> Vec<Shareable> {
     for w in windows.into_iter().filter(|w| !w.minimized && w.app_id != APP_ID) {
         let (cw, ch) = w.content.as_ref().map_or((0, 0), |r| (r.width.max(0), r.height.max(0)));
         let label = if w.title.is_empty() { app_name(&w.app_id) } else { w.title.clone() };
+        let private = w.private;
         all.push(Shareable {
             key: format!("window:{}", w.id),
             label,
@@ -141,6 +146,7 @@ pub fn shareables() -> Vec<Shareable> {
             size: (cw as u32, ch as u32),
             position: w.content.as_ref().map_or((0, 0), |r| (r.x, r.y)),
             logical: (cw, ch),
+            private,
         });
     }
     all
@@ -258,7 +264,7 @@ impl Portal {
             portal::ToUi::Pick(ask) => {
                 let (mut screens, mut windows) = (Vec::new(), Vec::new());
                 for s in shareables() {
-                    let item = picker::Item { key: s.key, label: s.label, size: s.size, source: s.source };
+                    let item = picker::Item { key: s.key, label: s.label, size: s.size, source: s.source, private: s.private };
                     if s.window { windows.push(item) } else { screens.push(item) }
                 }
                 let request = ask.request.clone();

@@ -529,7 +529,7 @@ fn wallpaper(ui: &mut Ui, st: &mut State, s: &Settings, t: &'static Theme) {
                 move || again.invalidate()
             })
         });
-        Thumbnail { picture, color: None, label: label.into(), key: None }
+        Thumbnail { picture, color: None, label: label.into(), key: None, badge: None }
     };
     // The theme's own first, then the collection's.
     let mut items = vec![thumb(t.wallpaper, olo_kit::words::tr("The Theme’s Own").into())];

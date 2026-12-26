@@ -529,7 +529,7 @@ impl<B: Backend + 'static> AnvilState<B> {
     /// The settings clients are told and read: the person's own, in
     /// Rescue too, with the look as it is now (what's worked out of it).
     pub fn told_settings(&self) -> Settings {
-        match &self.rescue {
+        let mut told = match &self.rescue {
             None => self.settings.clone(),
             Some(r) => {
                 let mut s = r.real.clone();
@@ -538,7 +538,12 @@ impl<B: Backend + 'static> AnvilState<B> {
                 s.keyboard.command_keys = self.settings.keyboard.command_keys.clone();
                 s
             }
-        }
+        };
+        // (The Always private list written out, Olo's own too: a client
+        // that sends back what it was told, Preferences' Revert, sends
+        // that list, where a list left out keeps the one app_server has.)
+        told.always_private = Some(told.always_private_apps());
+        told
     }
 
     /// The person's settings saved (in Rescue, their own, not Rescue's)

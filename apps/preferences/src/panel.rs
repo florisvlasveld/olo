@@ -918,6 +918,8 @@ impl Panel {
                 settings.tiling.default_mode = from.tiling.default_mode;
                 settings.tiling.layout = from.tiling.layout;
                 settings.tiling.floating_apps = from.tiling.floating_apps.clone();
+                // (Written out: a list left out keeps the one app_server has.)
+                settings.always_private = Some(from.always_private_apps());
                 settings.tiling.new_window_place = Some(from.tiling.new_window_place());
                 settings.tiling.edge_snap = Some(from.tiling.edge_snap());
             }
