@@ -6,6 +6,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ## 2026-12-26
 
+### Bluetooth: pause music when headphones come off
+
+*14:45* — Preferences ▸ Bluetooth has a check box under the device list for headphones with a wear sensor. While it is on, app_server registers a player with BlueZ that says whether music plays, so the headphones pause it when taken off and play it again when put back on.
+
+![Bluetooth: pause music when headphones come off](2026-12-26/144553-bluetooth-pause-music-when-headphones-come-off.png)
+
 ### Olo Rescue: End keeps to the process you chose
 
 *11:31* — Above, before: the chosen process had quit by itself, the row below it was chosen in its place, and End would have ended that one. Now nothing is chosen once a process has quit, and End and Force End are dimmed. If it quits as End is clicked, Rescue says that it has already quit.
@@ -17,11 +23,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:28* — Preferences ▸ AirPlay. Before on the left: Pair… on a receiver from before AirPlay 2 could only fail, and the reason ran off the window's edge. Now its status says Older AirPlay, selecting it says that Olo can't send to it, and there is no Pair… button (middle). When another receiver doesn't answer, the whole message shows in red (right), and a long one goes on to a second line.
 
 ![AirPlay: an older receiver is called one](2026-12-26/112836-airplay-an-older-receiver-is-called-one.png)
-### Bluetooth: pause music when headphones come off
-
-*14:45* — Preferences ▸ Bluetooth has a check box under the device list for headphones with a wear sensor. While it is on, app_server registers a player with BlueZ that says whether music plays, so the headphones pause it when taken off and play it again when put back on.
-
-![Bluetooth: pause music when headphones come off](2026-12-26/144553-bluetooth-pause-music-when-headphones-come-off.png)
 
 ### Deskbar: drag running apps into another order
 
@@ -56,6 +57,7 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:03* — Bluetooth has an icon in Deskbar's tray, dim while it's off, with a dot at each side while a device is connected. Its menu turns Bluetooth on or off and connects or disconnects the paired devices, and shows the charge of each connected one, AirPods included. A device says “Connecting…” there until it has connected. If it can't, a notification names it. The icon shows only on the person's own desktop, because an agent's screen has the same Bluetooth adapter.
 
 ![Deskbar: Bluetooth in the tray](2026-12-24/190329-deskbar-bluetooth-in-the-tray.png)
+
 ### Keyboard: a Hyper key
 
 *16:09* — Preferences ▸ Keyboard ▸ Shortcuts can make one key the Hyper key. Held, it is ⌃⌥⌘ pressed together, or ⌃⌥⇧⌘ with its Shift box ticked. Shortcuts that use all of its modifiers are written with ✦, so “Focus the window to the left” reads ✦H. While Caps Lock is the Hyper key it is no Control key, and that box is dimmed.
@@ -324,6 +326,24 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![StyledEdit asks once about every unsaved document on Quit](2026-12-19/171532-stylededit-asks-once-about-every-unsaved-documen.png)
 
+### A private window in the share picker
+
+*08:22* — The share picker tags a private window's thumbnail “Private”, so nobody shares it by accident.
+
+![A private window in the share picker](2026-12-19/082202-a-private-window-in-the-share-picker.png)
+
+### Always private in App Rules
+
+*08:22* — Preferences ▸ Windows ▸ App Rules has an Always private column. Olo Passwords is on the list until the person changes it, and a change reaches open windows at once.
+
+![Always private in App Rules](2026-12-19/082201-always-private-in-app-rules.png)
+
+### Private in the tab menu
+
+*08:22* — Every window's tab menu has a checkable Private item under Rename Window…. Left: a window the person marked private. Right: Passwords, made private by the Always private list, so the item is ticked and dimmed and a note says where the rule is set.
+
+![Private in the tab menu](2026-12-19/082200-private-in-the-tab-menu.png)
+
 ### Armada: accent colours on the Helm's tiles
 
 *06:55* — A lead's tile of a coloured project has the colour's strip along its top and the chip before its name. A tile with no colour keeps the chip's room and has plain ground above it.
@@ -359,23 +379,6 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *04:21* — The kit can ask once about all of an app's unsaved documents, a row for each: the folder it is saved in, or the name of the new file. Save All saves them one at a time. After 400 ms it says how far it has got, with Stop. A save that fails gives its reason on its row, and nothing is closed. StyledEdit starts asking it in a later change; these pictures are from the kit's saveall example.
 
 ![One question about several unsaved documents](2026-12-19/042102-one-question-about-several-unsaved-documents.png)
-### A private window in the share picker
-
-*08:22* — The share picker tags a private window's thumbnail “Private”, so nobody shares it by accident.
-
-![A private window in the share picker](2026-12-19/082202-a-private-window-in-the-share-picker.png)
-
-### Always private in App Rules
-
-*08:22* — Preferences ▸ Windows ▸ App Rules has an Always private column. Olo Passwords is on the list until the person changes it, and a change reaches open windows at once.
-
-![Always private in App Rules](2026-12-19/082201-always-private-in-app-rules.png)
-
-### Private in the tab menu
-
-*08:22* — Every window's tab menu has a checkable Private item under Rename Window…. Left: a window the person marked private. Right: Passwords, made private by the Always private list, so the item is ticked and dimmed and a note says where the rule is set.
-
-![Private in the tab menu](2026-12-19/082200-private-in-the-tab-menu.png)
 
 ### Quick Look and Viewer: arrows step, page keys scroll
 
