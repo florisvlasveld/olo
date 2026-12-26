@@ -155,6 +155,8 @@ op_takes_input() {
 	op_dash=no
 	op_in=no
 	op_skip=no
+	op_help=no
+	op_strict=no
 	for op_a in "$@"; do
 		if [ "$op_skip" = yes ]; then
 			op_skip=no
@@ -163,14 +165,32 @@ op_takes_input() {
 		case $op_a in
 		--) break ;;
 		-) op_dash=yes ;;
-		-i | --in-file)
-			op_in=yes
-			op_skip=yes
+		-*)
+			op_flag=${op_a#-}
+			op_flag=${op_flag#-}
+			op_name=${op_flag%%=*}
+			case $op_name in
+			generate-password | ssh-generate-key) ;;
+			reveal | otp | force | f | no-newline | n | no-masking | raw | help | h | version | v | debug | no-color | iso-timestamps | cache | include-archive | all | favorite | long | dry-run | archive | no-warning | strict)
+				# op rejects an invalid switch before reading stdin. An
+				# agent can keep the write end of its pipe open indefinitely.
+				case $op_flag in
+				"$op_name" | "$op_name"=[Tt][Rr][Uu][Ee]) op_enabled=yes ;;
+				"$op_name"=[Ff][Aa][Ll][Ss][Ee]) op_enabled=no ;;
+				include-archive=0 | include-archive=1 | include-archive=[Yy][Ee][Ss] | include-archive=[Nn][Oo]) continue ;;
+				*) return 0 ;;
+				esac
+				case $op_name in
+				help | h) op_help=$op_enabled ;;
+				strict) op_strict=$op_enabled ;;
+				esac
+				;;
+			*)
+				case $op_name in i | in-file) op_in=yes ;; esac
+				[ "$op_name" = "$op_flag" ] && op_skip=yes
+				;;
+			esac
 			;;
-		-i=* | --in-file=*) op_in=yes ;;
-		-*=*) ;;
-		--reveal | --otp | --force | -f | --no-newline | -n | --no-masking | --raw | --help | -h | --version | -v | --debug | --no-color | --iso-timestamps | --cache | --include-archive | --all | --favorite | --long | --dry-run | --archive | --generate-password | --ssh-generate-key) ;;
-		-*) op_skip=yes ;;
 		*)
 			if [ -z "$op_w1" ]; then
 				op_w1=$op_a
@@ -180,6 +200,8 @@ op_takes_input() {
 			;;
 		esac
 	done
+	[ "$op_help" = yes ] && return 0
+	[ "$op_w1" = inject ] && [ "$op_strict" = yes ] && return 0
 	[ "$op_dash" = yes ] && takes=yes
 	[ "$op_w1" = inject ] && [ "$op_in" = no ] && takes=yes
 	[ "$op_w1 $op_w2" = "item edit" ] && [ -f /dev/stdin ] && takes=yes

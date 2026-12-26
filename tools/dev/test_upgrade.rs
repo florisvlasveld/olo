@@ -12,7 +12,11 @@ use std::{
     ffi::OsStr,
     io::{Read as _, Write as _},
     net::{Shutdown, TcpListener, TcpStream},
-    os::unix::{ffi::OsStrExt as _, fs::PermissionsExt as _, process::ExitStatusExt as _},
+    os::unix::{
+        ffi::OsStrExt as _,
+        fs::PermissionsExt as _,
+        process::{CommandExt as _, ExitStatusExt as _},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Arc, Condvar, Mutex, mpsc},
@@ -178,7 +182,20 @@ impl Service {
     pub fn start(&mut self, env: &[(&str, &OsStr)]) {
         let _files = FILES.lock().unwrap();
         std::fs::copy(self.built, &self.program).unwrap();
-        let child = Command::new(&self.program)
+        let mut command = Command::new(&self.program);
+        // The upgrade test counts every file the service hands on. Keep the
+        // runner's sockets out of that count. Rust needs its error pipe until
+        // exec succeeds, so mark the descriptors instead of closing them here.
+        // SAFETY: only a system call and an errno read between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = command
             .args(ARGS.map(OsStr::from_bytes))
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
@@ -195,7 +212,12 @@ impl Service {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .spawn()
-            .unwrap();
+            .unwrap_or_else(|e| {
+                if matches!(e.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL)) {
+                    panic!("the upgrade test needs close_range with CLOSE_RANGE_CLOEXEC to isolate the service's files: {e}");
+                }
+                panic!("could not start the service: {e}");
+            });
         self.child = Some(child);
     }
 
