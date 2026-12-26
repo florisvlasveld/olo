@@ -2267,6 +2267,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             });
         }
         state.presence_settings();
+        state.headphones_settings();
         if !state.commands.is_empty() {
             state.handle.insert_idle(|s| s.check_command_programs());
         }

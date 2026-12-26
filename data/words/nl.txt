@@ -6983,6 +6983,9 @@ Onbeperkt
 For finding out why
 Om de oorzaak te achterhalen
 
+For headphones that sense when you wear them. Music plays again when you put them back on.
+Voor koptelefoons die merken of u ze draagt. De muziek speelt verder als u ze weer opzet.
+
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 Voor één agent zet u het aan in het menu Agents van Olo Rex Client, of in het menu van een paneel, een tabblad of een rij in Activiteit.
 
@@ -14169,6 +14172,9 @@ Opname pauzeren
 
 Pause Updates
 Updates pauzeren
+
+Pause music when you take your headphones off
+Muziek pauzeren als u de koptelefoon afzet
 
 Paused
 Gepauzeerd

@@ -6937,6 +6937,9 @@ For ever
 For finding out why
 用於尋找原因
 
+For headphones that sense when you wear them. Music plays again when you put them back on.
+適用於能感應配戴狀態的耳機。重新戴上後，音樂會繼續播放。
+
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 若只針對一個代理程式，請在 Olo Rex Client 的「代理程式」選單中開啟，或在窗格、分頁或「活動」列的選單中開啟。
 
@@ -14100,6 +14103,9 @@ Pause Recording
 
 Pause Updates
 暫停更新
+
+Pause music when you take your headphones off
+摘下耳機時暫停播放音樂
 
 Paused
 已暫停

@@ -426,6 +426,11 @@ pub fn ui(ui: &mut Ui, st: &mut State) {
     if let Some(e) = error {
         ui.label(e);
     }
+    // app_server tells headphones whether music plays and sends their play
+    // and pause to the player (`olo_system::media::Remote::headphones`).
+    ui.check("Pause music when you take your headphones off", ui.s.headphones_pause(), |s, on| s.headphones_pause = Some(on));
+    ui.apart_last(m::SECTION, m::SPACING);
+    ui.note("For headphones that sense when you wear them. Music plays again when you put them back on.");
 }
 
 /// BlueZ's question for a pairing in progress, with its answers.

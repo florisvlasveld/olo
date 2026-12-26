@@ -2690,6 +2690,14 @@ pub struct Settings {
     pub screen_recording: ScreenRecordingSettings,
     /// Video played (Viewer ▸ View ▸ Decode With).
     pub video: VideoSettings,
+    /// Bluetooth headphones are told whether music plays, and their play
+    /// and pause reach the player, so that headphones with a wear sensor
+    /// pause it when taken off and play it again when put back on
+    /// (Preferences ▸ Bluetooth; `olo_system::media::Remote::headphones`).
+    /// On unless turned off. An older client omits it when it saves an
+    /// unrelated setting, and app_server keeps the one it has.
+    #[serde(default)]
+    pub headphones_pause: Option<bool>,
     /// Olo's start-up sound as a session starts (Preferences ▸ Sound).
     pub startup_sound: bool,
     /// Which start-up sound.
@@ -3265,6 +3273,12 @@ impl Settings {
     /// The hot corners' actions (none set in settings from before them).
     pub fn hot_corners(&self) -> HotCorners {
         self.hot_corners.clone().unwrap_or_default()
+    }
+
+    /// Whether Bluetooth headphones pause and play music
+    /// (`headphones_pause`).
+    pub fn headphones_pause(&self) -> bool {
+        self.headphones_pause.unwrap_or(true)
     }
 
     /// Older clients know only the screen saver's two corners. When
@@ -5104,6 +5118,7 @@ impl Default for Settings {
             rex: RexSettings::default(),
             screen_recording: ScreenRecordingSettings::default(),
             video: VideoSettings::default(),
+            headphones_pause: Some(true),
             startup_sound: true,
             startup_chime: StartupChime::default(),
             input_thread: false,

@@ -1563,6 +1563,7 @@ fn normalize_loaded_settings(settings: &mut Settings) {
     settings.browser.auto_dark.get_or_insert(true);
     settings.terminal.tint_chosen_tab.get_or_insert(true);
     settings.check_for_system_updates.get_or_insert(true);
+    settings.headphones_pause.get_or_insert(true);
     settings.hot_corners.get_or_insert_with(Default::default);
     settings.reconcile_saver_corners();
     adopt_old_app_ids(settings);
@@ -1808,6 +1809,9 @@ fn keep_omitted_rex_settings(settings: &mut Settings, current: &Settings) {
     }
     if settings.check_for_system_updates.is_none() {
         settings.check_for_system_updates = current.check_for_system_updates;
+    }
+    if settings.headphones_pause.is_none() {
+        settings.headphones_pause = current.headphones_pause;
     }
     if settings.camera.confirm_on_screen.is_none() {
         settings.camera.confirm_on_screen = current.camera.confirm_on_screen;
@@ -5336,6 +5340,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.update_appearance(true);
         // (The presence sensor watched only while a setting wants it.)
         self.presence_settings();
+        self.headphones_settings();
     }
 
     pub(crate) fn start_pointer_worker(&mut self) {
@@ -6106,6 +6111,28 @@ mod settings_tests {
             };
             keep_omitted_rex_settings(&mut next, &current);
             assert_eq!(serde_json::to_value(&next).unwrap()["check_for_system_updates"], expected);
+            current = next;
+        }
+    }
+
+    /// Headphones turned off in Bluetooth stay off when a client built
+    /// before the setting (Deskbar folding, another Preferences pane)
+    /// saves the settings without it.
+    #[test]
+    fn an_older_client_keeps_headphones_as_set() {
+        let old = serde_json::json!({"language": "de"});
+        let mut current: Settings = serde_json::from_value(old.clone()).unwrap();
+        normalize_loaded_settings(&mut current);
+        assert!(current.headphones_pause(), "on in settings from before it");
+        let off = serde_json::json!({"headphones_pause": false});
+        let defaults = serde_json::to_value(&current).unwrap();
+        for (wire, expected) in [(off, false), (old, false), (defaults, true)] {
+            let request = serde_json::json!({ "type": "set_settings", "settings": wire });
+            let olo_protocol::Request::SetSettings { settings: mut next } = serde_json::from_value(request).unwrap() else {
+                panic!("expected SetSettings");
+            };
+            keep_omitted_rex_settings(&mut next, &current);
+            assert_eq!(next.headphones_pause(), expected);
             current = next;
         }
     }

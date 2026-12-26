@@ -6983,6 +6983,9 @@ For ever
 For finding out why
 कारण जानने के लिए
 
+For headphones that sense when you wear them. Music plays again when you put them back on.
+उन हेडफ़ोन के लिए जो पहचानते हैं कि आपने उन्हें पहना है। वापस पहनने पर संगीत फिर से बजने लगता है।
+
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 किसी एक एजेंट के लिए इसे Olo Rex Client के एजेंट मेनू में, या किसी पैनल, टैब या गतिविधि की पंक्ति के मेनू में चालू करें।
 
@@ -14169,6 +14172,9 @@ Pause Recording
 
 Pause Updates
 अपडेट थामें
+
+Pause music when you take your headphones off
+हेडफ़ोन उतारने पर संगीत रोकें
 
 Paused
 रुका हुआ

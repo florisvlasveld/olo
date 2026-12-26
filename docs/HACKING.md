@@ -12348,8 +12348,11 @@ lint at a time).
   Search, lists named or paired devices, and pairs, connects, disconnects
   and removes on a thread per action. Its pairing agent is registered for
   this process only (never `RequestDefaultAgent`) and shows passkeys and
-  PIN requests in the panel. **Tests only look and search: never Pair,
-  Connect, Remove or toggle Bluetooth on the real machine.**
+  PIN requests in the panel. Under the list and its buttons, "Pause
+  music when you take your headphones off" is app_server's setting
+  (`headphones_pause`; "Bluetooth headphones" in Power). **Tests only
+  look and search: never Pair, Connect, Remove or toggle Bluetooth on
+  the real machine.**
 * Preferences ▸ Security (`security.rs`) has four tabs. Sign In holds
   Touch ID, Face Unlock and Security Keys. The old names `touchid`,
   `fingerprint`, `face`, `security-keys` and `yubikey` still open it.
@@ -17568,7 +17571,8 @@ dispatch as a keyboard's, in each of those states; under `cfg(test)`,
 **The playback keys** (`keys::PLAY_PAUSE`, `NEXT_SONG` and
 `PREVIOUS_SONG`: an Apple keyboard's F7 to F9, a Logitech MX Keys' F8
 to F10; and `PLAY_CD`, `PAUSE_CD` and `STOP_CD`, which BlueZ gives for
-a Bluetooth headset's buttons) are app_server's too. Before, they went
+a Bluetooth headset's buttons while no player is registered with it:
+"Bluetooth headphones", below) are app_server's too. Before, they went
 to the window with the keyboard, so a player behind it, such as Apple
 Music in Chrome, never heard them. `olo_system::media::Remote` sends
 each as its MPRIS command (`PlayPause`, `Next` and so on) to a player
@@ -17614,6 +17618,50 @@ what the others do while one is slow to answer.
 through the keyboard's dispatch: a stand-in player gets its command and
 the window with the keyboard gets nothing, or the window gets the key
 where no players are followed.
+
+**Bluetooth headphones** (`olo_system::media::headphones`; Preferences
+▸ Bluetooth, `Settings::headphones_pause`). Headphones with a wear
+sensor pause music when they are taken off and play it again when they
+are put back on, but only music they are told plays. AVRCP tells them,
+and BlueZ answers for a player only when one is registered with it. With
+none registered, a Bowers & Wilkins Px8 sent nothing when taken off
+(2026-12-26). With BlueZ's `mpris-proxy` registering Chrome, it paused
+and played Chrome. While the setting is on, `Remote::headphones` runs a
+thread with a system-bus connection of its own. The thread registers one
+player with each adapter's `org.bluez.Media1` (`RegisterPlayer`). Its
+`PlaybackStatus` is that of the player a playback key would reach
+(`Link::playback`: Playing if any player plays), and the thread sends
+each change as `PropertiesChanged`. BlueZ sends the headphones'
+play, pause, stop, next and previous to that player as MPRIS calls, and
+they go to the players' thread as the keys' commands do. BlueZ sends a
+call only where the player says `CanControl` and, for play and pause,
+`CanPlay` and `CanPause` (`profiles/audio/media.c`), so the player says
+all of them. While it is registered, BlueZ sends those buttons nowhere
+else, so the headphones no longer give `PLAY_CD`, `PAUSE_CD` or
+`STOP_CD`. The thread registers the player again when BlueZ starts again
+(`NameOwnerChanged` for `org.bluez`, as after Olo Doctor restarts it) or
+an adapter comes (`InterfacesAdded` with `Media1`). Turned off, the
+thread ends and its connection closes, and BlueZ forgets the player.
+
+A player that leaves the bus while it plays says nothing more. So the
+players' thread follows `NameOwnerChanged` for the MPRIS names too, and
+forgets the player that owned one at once. Before, it forgot one only at
+the next key, and headphones still told that the closed player played
+would have played another player when put back on. Only the person's
+session registers a player (`Power::media`): a test desktop or an agent
+screen leaves the system's Bluetooth alone. The setting is an
+`Option<bool>`, kept as it is when a client built before it saves the
+settings (`keep_omitted_rex_settings`).
+`media::tests::headphones_pause_what_plays_and_play_it_again` runs a
+stand-in BlueZ on a bus of the test's own: the registration and its
+controls, the headphones' pause and play reaching the player that
+plays, its status followed, the player registered again when BlueZ
+starts again or an adapter comes, Stopped once the player playing has
+left, and the player gone when the setting is turned off. To see what
+headphones send, read their `NAME (AVRCP)` input device with `evtest`
+(the `input` group may) while no player is registered, and BlueZ's
+signals with `gdbus monitor --system --dest org.bluez`. `btmon` needs
+root.
 
 **An ASUS laptop's keys** (`asus_keys.rs`; a ProArt PX13, 2026-12-11).
 Its own keyboard ("N-KEY Device", USB 0b05) sends two keys of its row as

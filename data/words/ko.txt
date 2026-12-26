@@ -6937,6 +6937,9 @@ For ever
 For finding out why
 원인을 알아보기 위해
 
+For headphones that sense when you wear them. Music plays again when you put them back on.
+착용 여부를 감지하는 헤드폰에서 작동합니다. 다시 착용하면 음악이 다시 재생됩니다.
+
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 에이전트 하나만이라면 Olo Rex Client의 에이전트 메뉴나 패널, 탭, 활동 행의 메뉴에서 켜세요.
 
@@ -14100,6 +14103,9 @@ Pause Recording
 
 Pause Updates
 업데이트 일시 정지
+
+Pause music when you take your headphones off
+헤드폰을 벗으면 음악 일시 정지
 
 Paused
 일시 정지

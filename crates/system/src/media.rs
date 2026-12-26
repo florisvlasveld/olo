@@ -1,9 +1,11 @@
 //! Media players on the session bus (MPRIS): which are playing, pausing
 //! and playing them as headphones' ear detection wants, and the media
-//! keys' commands, each sent to the player it is for (`Remote`).
+//! keys' commands, each sent to the player it is for (`Remote`), as are
+//! Bluetooth headphones' play and pause (`headphones`).
 
 use std::{
     collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
     task::Poll,
     time::Duration,
 };
@@ -13,6 +15,8 @@ use zbus::{blocking::Connection, message::Sequence};
 use zvariant::OwnedValue;
 
 use crate::{Result, bus};
+
+mod headphones;
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
@@ -103,29 +107,99 @@ const REMEMBERED: usize = 64;
 /// signal.
 pub struct Remote {
     commands: async_channel::Sender<Command>,
+    playback: Arc<Mutex<Playback>>,
+    /// How the headphones' thread reaches BlueZ.
+    bluez: Connect,
+    /// Whether Bluetooth headphones are told what plays (`headphones`).
+    headphones: bool,
 }
 
+/// How a thread connects to its bus, again after the bus has gone.
+type Connect = Arc<dyn Fn() -> Result<Connection> + Send + Sync>;
+
 impl Remote {
-    /// On the session bus, on a connection of its own.
+    /// The players on the session bus, each thread on a connection of its
+    /// own, and BlueZ on the system bus.
     pub fn session() -> Option<Remote> {
-        Remote::start(|| zbus::blocking::connection::Builder::session()?.method_timeout(ANSWER).build())
+        let players = || zbus::blocking::connection::Builder::session()?.method_timeout(ANSWER).build();
+        let bluez = || zbus::blocking::connection::Builder::system()?.method_timeout(ANSWER).build();
+        Remote::on(Arc::new(players), Arc::new(bluez))
     }
 
-    /// On the bus `connect` reaches. It connects now, so that players are
-    /// followed from the start, and again at the next key when it
-    /// couldn't (a bus not up yet) or the bus has gone. None when the
-    /// system gives it no thread.
-    pub fn start(connect: impl Fn() -> Result<Connection> + Send + 'static) -> Option<Remote> {
+    /// The players, and BlueZ, on the bus `connect` reaches. It connects
+    /// now, so that players are followed from the start, and again at the
+    /// next key when it couldn't (a bus not up yet) or the bus has gone.
+    /// None when the system gives it no thread.
+    pub fn start(connect: impl Fn() -> Result<Connection> + Send + Sync + 'static) -> Option<Remote> {
+        let connect: Connect = Arc::new(connect);
+        Remote::on(connect.clone(), connect)
+    }
+
+    fn on(players: Connect, bluez: Connect) -> Option<Remote> {
         let (commands, keys) = async_channel::bounded(WAITING);
-        let thread = std::thread::Builder::new().name("media-keys".into()).spawn(move || serve(&connect, &keys));
+        let playback = Arc::new(Mutex::new(Playback::default()));
+        let said = playback.clone();
+        let thread = std::thread::Builder::new().name("media-keys".into()).spawn(move || serve(&*players, &keys, &said));
         thread.map_err(|e| tracing::warn!("media keys: no thread ({e})")).ok()?;
-        Some(Remote { commands })
+        Some(Remote { commands, playback, bluez, headphones: false })
     }
 
     /// Never waits.
     pub fn send(&self, command: Command) {
         if let Err(e) = self.commands.try_send(command) {
             tracing::info!("media key {command:?} dropped: {e}");
+        }
+    }
+
+    /// Whether Bluetooth headphones are told whether a player plays, and
+    /// their play and pause sent to it as the keys' are, so that
+    /// headphones with a wear sensor pause it when taken off and play it
+    /// again when put back on (`headphones`). Never waits.
+    pub fn headphones(&mut self, on: bool) {
+        if on == self.headphones {
+            return;
+        }
+        self.headphones = on;
+        let mut playback = self.playback.lock().unwrap();
+        if !on {
+            // Its thread ends, and its connection with it, which BlueZ
+            // takes as the player gone.
+            playback.to = None;
+            return;
+        }
+        let (to, statuses) = async_channel::unbounded();
+        let (bluez, commands, now) = (self.bluez.clone(), self.commands.clone(), playback.now);
+        match std::thread::Builder::new().name("headphones".into()).spawn(move || headphones::serve(&*bluez, &commands, &statuses, now)) {
+            Ok(_) => playback.to = Some(to),
+            Err(e) => tracing::warn!("headphones: no thread ({e})"),
+        }
+    }
+}
+
+impl Drop for Remote {
+    /// The headphones' thread ends too. It sends the players' thread its
+    /// commands, which would keep that thread waiting for them.
+    fn drop(&mut self) {
+        self.playback.lock().unwrap().to = None;
+    }
+}
+
+/// What the players' thread last said of their playback, and where the
+/// headphones' thread hears it while there is one.
+#[derive(Default)]
+struct Playback {
+    now: Status,
+    to: Option<async_channel::Sender<Status>>,
+}
+
+impl Playback {
+    fn put(&mut self, now: Status) {
+        if now == self.now {
+            return;
+        }
+        self.now = now;
+        if let Some(to) = &self.to {
+            let _ = to.try_send(now);
         }
     }
 }
@@ -137,9 +211,10 @@ enum Next {
     Key(Option<Command>),
 }
 
-fn serve(connect: &dyn Fn() -> Result<Connection>, keys: &async_channel::Receiver<Command>) {
+fn serve(connect: &dyn Fn() -> Result<Connection>, keys: &async_channel::Receiver<Command>, playback: &Mutex<Playback>) {
     let mut link = Link::open(connect);
     loop {
+        playback.lock().unwrap().put(link.as_ref().map_or(Status::Stopped, Link::playback));
         let next = match &mut link {
             // (A signal first, if both are there.)
             Some(l) => futures_lite::future::block_on(futures_lite::future::or(async { Next::Signal(l.signals.next().await) }, async { Next::Key(keys.recv().await.ok()) })),
@@ -181,8 +256,11 @@ fn serve(connect: &dyn Fn() -> Result<Connection>, keys: &async_channel::Receive
 /// have said.
 struct Link {
     conn: Connection,
-    signals: zbus::MessageStream,
+    /// Their changes, and players leaving the bus.
+    signals: futures_lite::stream::Or<zbus::MessageStream, zbus::MessageStream>,
     played: Played,
+    /// What each player said of its playback last.
+    now: HashMap<String, Status>,
     /// The players that didn't answer in time when last asked. They get no
     /// key and `ANSWER_AGAIN` the next time, until they answer or signal
     /// that they play or stop.
@@ -198,8 +276,14 @@ impl Link {
             // missed. A full queue holds up the connection, the replies
             // to this thread's own calls too (zbus drops nothing), so
             // there is room for many while a call waits.
-            let signals = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(256))?.into_inner();
-            let mut link = Link { conn, signals, played: Played::default(), silent: HashSet::new() };
+            let changes = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(256))?.into_inner();
+            // A player that leaves while it plays says nothing more, and
+            // headphones told that it plays would play another when put
+            // back on.
+            let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).sender(DBUS)?.interface(DBUS)?.member("NameOwnerChanged")?.arg0ns(PREFIX.trim_end_matches('.'))?.build();
+            let gone = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(256))?.into_inner();
+            let signals = futures_lite::stream::or(changes, gone);
+            let mut link = Link { conn, signals, played: Played::default(), now: HashMap::new(), silent: HashSet::new() };
             // What plays already counts too (app_server was reloaded with
             // music on): paused before the first key, it is still the one
             // that played last.
@@ -226,6 +310,7 @@ impl Link {
                     Answer::Fails => {
                         tracing::info!(%player, "a media player doesn't say whether it plays");
                         self.silent.remove(&player);
+                        self.now.remove(&player);
                         answered.remove(&player);
                     }
                     Answer::Silent => {
@@ -247,15 +332,22 @@ impl Link {
                 match what {
                     What::Answer(status) => {
                         self.played.saw(&player, status);
+                        self.now.insert(player.clone(), status);
                         answered.insert(player, status);
                     }
                     What::Signal(Some(status)) => {
                         self.played.saw(&player, status);
+                        self.now.insert(player.clone(), status);
                         if let Some(now) = answered.get_mut(&player) {
                             *now = status;
                         }
                     }
                     What::Signal(None) => announced.push(player),
+                    What::Gone => {
+                        self.played.forget(&player);
+                        self.now.remove(&player);
+                        answered.remove(&player);
+                    }
                 }
             }
             announced.retain(|p| !silent.contains(p));
@@ -304,9 +396,17 @@ impl Link {
         // (Before the signals are taken: one that has joined since the
         // list was made may have played already.)
         self.played.keep(&owners);
+        self.now.retain(|p, _| owners.contains(p));
         self.silent.retain(|p| owners.contains(p));
         let answered = self.hear(None, owners.clone());
         Ok(owners.into_iter().filter_map(|p| answered.get(&p).copied().map(|status| (p, status))).collect())
+    }
+
+    /// What the player a command would go to says of its playback:
+    /// Playing if any plays.
+    fn playback(&self) -> Status {
+        let players: Vec<(String, Status)> = self.now.iter().map(|(p, status)| (p.clone(), *status)).collect();
+        self.played.choose(&players).map_or(Status::Stopped, |(_, status)| status)
     }
 
     /// Sends `command` to the player it is for. It returns an error only
@@ -334,14 +434,23 @@ impl Link {
 }
 
 /// What a player says of its playback (`PlaybackStatus`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Status {
     Playing,
     Paused,
+    #[default]
     Stopped,
 }
 
 impl Status {
+    fn name(self) -> &'static str {
+        match self {
+            Status::Playing => "Playing",
+            Status::Paused => "Paused",
+            Status::Stopped => "Stopped",
+        }
+    }
+
     /// None for anything else than the three MPRIS has.
     fn of(value: OwnedValue) -> Option<Status> {
         match String::try_from(value).ok()?.as_str() {
@@ -375,10 +484,17 @@ enum What {
     /// A change of its status, or None when it announced one without the
     /// value.
     Signal(Option<Status>),
+    /// It has left the bus, or given up its player's name.
+    Gone,
 }
 
-/// What the signal `msg` tells of its sender's playback, if anything.
+/// What the signal `msg` tells of a player's playback, if anything: its
+/// sender's, or of one that has gone.
 fn told(msg: &zbus::Message) -> Option<Said> {
+    if msg.header().member().is_some_and(|m| m == "NameOwnerChanged") {
+        let (_, player, _) = msg.body().deserialize::<(String, String, String)>().ok()?;
+        return (!player.is_empty()).then(|| Said { at: msg.recv_position(), player, what: What::Gone });
+    }
     let player = msg.header().sender()?.to_string();
     let (_, mut changed, invalidated) = msg.body().deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>().ok()?;
     let status = match changed.remove("PlaybackStatus") {
@@ -456,6 +572,10 @@ impl Played {
         }
     }
 
+    fn forget(&mut self, player: &str) {
+        self.players.remove(player);
+    }
+
     /// Forgets the players no longer on the bus.
     fn keep(&mut self, players: &[String]) {
         self.players.retain(|p, _| players.contains(p));
@@ -509,7 +629,8 @@ mod tests {
             std::thread::spawn(move || {
                 for call in calls.flatten().filter(|m| m.message_type() == zbus::message::Type::MethodCall) {
                     let header = call.header();
-                    let command = [Command::PlayPause, Command::Next, Command::Previous].map(Command::method).into_iter().find(|c| header.member().is_some_and(|m| m == *c));
+                    let command =
+                        [Command::PlayPause, Command::Play, Command::Pause, Command::Next, Command::Previous].map(Command::method).into_iter().find(|c| header.member().is_some_and(|m| m == *c));
                     if let Some(command) = command {
                         let _ = asked.send((name, command));
                     }
@@ -770,6 +891,163 @@ mod tests {
                 assert_eq!(stage.answered(1), ["a"]);
             }
             assert_eq!(stage.press(&remote, Command::PlayPause), ("a", "PlayPause"));
+        });
+    }
+
+    /// What BlueZ hears of the player registered with it.
+    #[derive(Debug, PartialEq)]
+    enum Heard {
+        /// With an adapter: its status, and whether it says BlueZ may send
+        /// it play, pause, next and previous.
+        Registered {
+            adapter: String,
+            status: String,
+            controls: bool,
+        },
+        Says(String),
+        /// It has left the bus.
+        Gone,
+    }
+
+    /// A stand-in for BlueZ: adapters with `Media1`, and what the player
+    /// registered with them says, told in the order it came.
+    struct Bluez {
+        conn: Connection,
+        adapters: Arc<Mutex<Vec<&'static str>>>,
+        player: Arc<Mutex<Option<String>>>,
+        heard: mpsc::Receiver<Heard>,
+    }
+
+    type Objects = HashMap<zvariant::OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
+
+    impl Bluez {
+        fn start(address: &str, adapter: &'static str) -> Bluez {
+            let conn = zbus::blocking::connection::Builder::address(address).unwrap().build().unwrap();
+            let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).unwrap();
+            let changed = format!("type='signal',path='{}',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'", headphones::PATH);
+            for rule in [changed.as_str(), "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged'"] {
+                dbus.add_match_rule(rule.try_into().unwrap()).unwrap();
+            }
+            let (adapters, player, (tell, heard)) = (Arc::new(Mutex::new(vec![adapter])), Arc::new(Mutex::new(None::<String>)), mpsc::channel());
+            let (c, known, registered) = (conn.clone(), adapters.clone(), player.clone());
+            let messages = zbus::blocking::MessageIterator::from(&conn);
+            std::thread::spawn(move || {
+                for msg in messages.flatten() {
+                    let header = msg.header();
+                    let (member, sender) = (header.member().map(|m| m.to_string()).unwrap_or_default(), header.sender().map(|s| s.to_string()).unwrap_or_default());
+                    let heard = match (msg.message_type(), member.as_str()) {
+                        (zbus::message::Type::MethodCall, "GetManagedObjects") => {
+                            let objects: Objects =
+                                known.lock().unwrap().iter().map(|a| (zvariant::ObjectPath::try_from(*a).unwrap().into(), HashMap::from([("org.bluez.Media1".to_owned(), HashMap::new())]))).collect();
+                            let _ = c.reply(&header, &objects);
+                            None
+                        }
+                        (zbus::message::Type::MethodCall, "RegisterPlayer") => {
+                            let (_, properties) = msg.body().deserialize::<(zvariant::OwnedObjectPath, HashMap<String, OwnedValue>)>().unwrap();
+                            let said = |p: &str| properties.get(p).cloned();
+                            let controls = ["CanControl", "CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"].iter().all(|p| said(p).and_then(|v| bool::try_from(v).ok()) == Some(true));
+                            *registered.lock().unwrap() = Some(sender);
+                            let _ = c.reply(&header, &());
+                            let status = said("PlaybackStatus").and_then(|v| String::try_from(v).ok()).unwrap_or_default();
+                            Some(Heard::Registered { adapter: header.path().unwrap().to_string(), status, controls })
+                        }
+                        (zbus::message::Type::Signal, "PropertiesChanged") => {
+                            let (_, changed, _) = msg.body().deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>().unwrap();
+                            changed.get("PlaybackStatus").cloned().map(|v| Heard::Says(String::try_from(v).unwrap()))
+                        }
+                        (zbus::message::Type::Signal, "NameOwnerChanged") => {
+                            let (name, _, owner) = msg.body().deserialize::<(String, String, String)>().unwrap();
+                            (owner.is_empty() && registered.lock().unwrap().as_deref() == Some(name.as_str())).then_some(Heard::Gone)
+                        }
+                        _ => None,
+                    };
+                    if let Some(heard) = heard {
+                        let _ = tell.send(heard);
+                    }
+                }
+            });
+            conn.request_name("org.bluez").unwrap();
+            Bluez { conn, adapters, player, heard }
+        }
+
+        fn heard(&self) -> Heard {
+            self.heard.recv().unwrap()
+        }
+
+        /// The next registration's adapter, status and controls.
+        fn registered(&self) -> (String, String, bool) {
+            match self.heard() {
+                Heard::Registered { adapter, status, controls } => (adapter, status, controls),
+                other => panic!("expected a registration, heard {other:?}"),
+            }
+        }
+
+        /// What it hears until the player says `status`, at registration or
+        /// after.
+        fn until(&self, status: &str) {
+            loop {
+                match self.heard() {
+                    Heard::Registered { status: said, .. } | Heard::Says(said) if said == status => return,
+                    Heard::Gone => panic!("the player left before it said {status}"),
+                    _ => {}
+                }
+            }
+        }
+
+        /// The headphones taken off (`Pause`) or put back on (`Play`).
+        fn sends(&self, method: &str) {
+            let player = self.player.lock().unwrap().clone().expect("a player registered");
+            self.conn.call_method(Some(player.as_str()), headphones::PATH, Some(PLAYER), method, &()).unwrap();
+        }
+
+        fn adds(&self, adapter: &'static str) {
+            self.adapters.lock().unwrap().push(adapter);
+            let interfaces: HashMap<&str, HashMap<&str, zvariant::Value<'_>>> = HashMap::from([("org.bluez.Media1", HashMap::new())]);
+            self.conn.emit_signal(None::<&str>, "/", "org.freedesktop.DBus.ObjectManager", "InterfacesAdded", &(zvariant::ObjectPath::try_from(adapter).unwrap(), interfaces)).unwrap();
+        }
+
+        /// Gone as when bluetoothd stops (Olo Doctor restarts it).
+        fn stops(&self) {
+            self.conn.release_name("org.bluez").unwrap();
+        }
+    }
+
+    /// Headphones with a wear sensor pause what they are told plays when
+    /// taken off, and play it again when put back on. Before, nothing
+    /// told them, and taking them off did nothing (a Bowers & Wilkins
+    /// Px8, 2026-12-26). The player stays registered when BlueZ starts
+    /// again or an adapter comes, says Stopped when the one playing leaves
+    /// the bus, and leaves BlueZ when turned off.
+    #[test]
+    fn headphones_pause_what_plays_and_play_it_again() {
+        on_a_bus(|stage| {
+            let a = stage.player("a", "Playing");
+            let mut remote = stage.remote(HANG_GUARD);
+            let bluez = Bluez::start(&stage.address, "/org/bluez/hci0");
+            remote.headphones(true);
+            let (adapter, _, controls) = bluez.registered();
+            assert_eq!((adapter.as_str(), controls), ("/org/bluez/hci0", true), "registered, with its controls");
+            bluez.until("Playing");
+
+            bluez.sends("Pause");
+            assert_eq!(stage.heard.recv().unwrap(), ("a", "Pause"), "taken off, the player playing pauses");
+            a.plays("Paused");
+            assert_eq!(bluez.heard(), Heard::Says("Paused".into()));
+            bluez.sends("Play");
+            assert_eq!(stage.heard.recv().unwrap(), ("a", "Play"), "put back on, it plays again");
+            a.plays("Playing");
+            assert_eq!(bluez.heard(), Heard::Says("Playing".into()));
+
+            bluez.stops();
+            let bluez = Bluez::start(&stage.address, "/org/bluez/hci0");
+            assert_eq!(bluez.registered(), ("/org/bluez/hci0".into(), "Playing".into(), true), "BlueZ started again");
+            bluez.adds("/org/bluez/hci1");
+            assert_eq!(bluez.registered(), ("/org/bluez/hci1".into(), "Playing".into(), true), "an adapter that came");
+
+            a.leaves("a");
+            assert_eq!(bluez.heard(), Heard::Says("Stopped".into()), "the player playing has left");
+            remote.headphones(false);
+            assert_eq!(bluez.heard(), Heard::Gone, "turned off");
         });
     }
 }

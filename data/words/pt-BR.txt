@@ -6983,6 +6983,9 @@ Para sempre
 For finding out why
 Para investigar a causa
 
+For headphones that sense when you wear them. Music plays again when you put them back on.
+Para fones que detectam quando estão em uso. A música volta a tocar quando você os coloca de novo.
+
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 Para um só agente, ative no menu Agentes do Olo Rex Client ou no menu de um painel, de uma aba ou de uma linha de Atividade.
 
@@ -14169,6 +14172,9 @@ Pausar gravação
 
 Pause Updates
 Pausar atualizações
+
+Pause music when you take your headphones off
+Pausar a música ao tirar os fones de ouvido
 
 Paused
 Pausado

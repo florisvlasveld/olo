@@ -17,6 +17,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *11:28* — Preferences ▸ AirPlay. Before on the left: Pair… on a receiver from before AirPlay 2 could only fail, and the reason ran off the window's edge. Now its status says Older AirPlay, selecting it says that Olo can't send to it, and there is no Pair… button (middle). When another receiver doesn't answer, the whole message shows in red (right), and a long one goes on to a second line.
 
 ![AirPlay: an older receiver is called one](2026-12-26/112836-airplay-an-older-receiver-is-called-one.png)
+### Bluetooth: pause music when headphones come off
+
+*14:45* — Preferences ▸ Bluetooth has a check box under the device list for headphones with a wear sensor. While it is on, app_server registers a player with BlueZ that says whether music plays, so the headphones pause it when taken off and play it again when put back on.
+
+![Bluetooth: pause music when headphones come off](2026-12-26/144553-bluetooth-pause-music-when-headphones-come-off.png)
 
 ### Deskbar: drag running apps into another order
 

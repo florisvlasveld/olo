@@ -1859,6 +1859,17 @@ impl<B: Backend> AnvilState<B> {
         true
     }
 
+    /// Bluetooth headphones told whether music plays, and their play and
+    /// pause sent to the player as the playback keys are, while the
+    /// setting is on (Preferences ▸ Bluetooth). Only where players are
+    /// followed: the person's session, with the system's Bluetooth.
+    pub fn headphones_settings(&mut self) {
+        let on = self.settings.headphones_pause();
+        if let Some(remote) = &mut self.power.media {
+            remote.headphones(on);
+        }
+    }
+
     /// Whether `key` may open its program or the overview. Not where
     /// command shortcuts can't start (`keyboard_free_for`): over the lock
     /// screen, in the login screen's session or in Olo Rescue, nor while

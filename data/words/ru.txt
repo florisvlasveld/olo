@@ -7075,6 +7075,9 @@ For ever
 For finding out why
 Для выяснения причины
 
+For headphones that sense when you wear them. Music plays again when you put them back on.
+Для наушников, которые определяют, надеты ли они. Музыка продолжит играть, когда вы снова их наденете.
+
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 Для одного агента включите это в меню «Агенты» Olo Rex Client или в меню панели, вкладки либо строки «Активности».
 
@@ -14307,6 +14310,9 @@ Pause Recording
 
 Pause Updates
 Приостановить обновления
+
+Pause music when you take your headphones off
+Приостанавливать музыку, когда вы снимаете наушники
 
 Paused
 Приостановлено

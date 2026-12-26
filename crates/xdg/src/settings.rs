@@ -75,6 +75,7 @@ pub const PREFERENCE_SETTINGS: &[Setting] = &[
     Setting { panel: "bluetooth", tab: "", group: "", name: "Disconnect", role: "Button" },
     Setting { panel: "bluetooth", tab: "", group: "", name: "Remove", role: "Button" },
     Setting { panel: "bluetooth", tab: "", group: "", name: "Phone Preferences…", role: "Button" },
+    Setting { panel: "bluetooth", tab: "", group: "", name: "Pause music when you take your headphones off", role: "CheckBox" },
     Setting { panel: "datetime", tab: "Date & Time", group: "", name: "Set date and time automatically", role: "CheckBox" },
     Setting { panel: "datetime", tab: "Time Zone", group: "", name: "Set Time Zone", role: "Button" },
     Setting { panel: "datetime", tab: "Clock", group: "Deskbar clock", name: "24-hour clock", role: "CheckBox" },

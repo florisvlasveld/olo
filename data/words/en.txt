@@ -2310,6 +2310,7 @@ For Every Link
 For a Day
 For ever
 For finding out why
+For headphones that sense when you wear them. Music plays again when you put them back on.
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 For one agent, turn it on in the Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 For the mice set to follow the others, and any you connect.
@@ -4698,6 +4699,7 @@ Pause Backups
 Pause Project
 Pause Recording
 Pause Updates
+Pause music when you take your headphones off
 Paused
 Paused: {}
 People

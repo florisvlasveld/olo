@@ -6937,6 +6937,9 @@ For ever
 For finding out why
 原因を調べるため
 
+For headphones that sense when you wear them. Music plays again when you put them back on.
+装着を検知できるヘッドフォン向けです。もう一度装着すると、音楽の再生が再開されます。
+
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
 1 つのエージェントだけなら、Olo Rex Clientの「エージェント」メニュー、またはペイン、タブ、アクティビティの行のメニューでオンにします。
 
@@ -14100,6 +14103,9 @@ Pause Recording
 
 Pause Updates
 更新を一時停止
+
+Pause music when you take your headphones off
+ヘッドフォンを外すと音楽を一時停止
 
 Paused
 一時停止中
