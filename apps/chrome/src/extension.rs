@@ -7,6 +7,13 @@
 //! (`host.rs`). Nothing needs root; everything is redone at each start, so
 //! a newly installed Chrome version and a moved `olo-chrome` are
 //! picked up.
+//!
+//! The Chrome installed on the computer (Google's package) has its
+//! install folder in root's hands: there the extension is packed in the
+//! home folder all the same, and Olo Doctor copies it and lists it for
+//! every Chrome on the computer, as root (`olo_system::chrome`). One Olo
+//! Passwords to a Chrome: Olo's own copy lists its own only where none
+//! other is listed so.
 
 use std::{io::Write, path::Path};
 
@@ -196,8 +203,11 @@ const CRX_NAMES: &[&str] = &["olo-passwords.crx", "tabula-passwords.crx"];
 /// olo-chrome with homes of their own) is left as it is: listing a copy
 /// signed with this home's key there put a second Olo Passwords in every
 /// profile of the person's. Its host is registered for the install's own
-/// extension. The extension's id.
-pub fn set_up(root: &Path, chrome_dir: &Path, user_data: &Path, exe: &Path) -> std::io::Result<String> {
+/// extension, and for the one `listed` for every Chrome on the computer
+/// (`olo_system::chrome::listed`). Where that is another (another
+/// account's, listed by Olo Doctor), this Chrome has it, so the install's
+/// own isn't listed beside it. The extension's id.
+pub fn set_up(root: &Path, chrome_dir: &Path, user_data: &Path, exe: &Path, listed: Option<&str>) -> std::io::Result<String> {
     let same = |a: &Path, b: &Path| a.canonicalize().ok().is_some_and(|a| b.canonicalize().ok().is_some_and(|b| a == b));
     let install = chrome_dir.parent().unwrap_or(root);
     let own = same(install, root);
@@ -213,22 +223,58 @@ pub fn set_up(root: &Path, chrome_dir: &Path, user_data: &Path, exe: &Path) -> s
         let version = version();
         let crx_path = root.join("olo-passwords.crx");
         put(&crx_path, &crx(&key, &zip()))?;
-        let external = json!({ "external_crx": crx_path, "external_version": version });
-        put(&chrome_dir.join("extensions").join(format!("{id}.json")), &serde_json::to_vec_pretty(&external)?)?;
+        let listing = chrome_dir.join("extensions").join(format!("{id}.json"));
+        if listed.is_some_and(|l| l != id) {
+            match std::fs::remove_file(&listing) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        } else {
+            let external = json!({ "external_crx": crx_path, "external_version": version });
+            put(&listing, &serde_json::to_vec_pretty(&external)?)?;
+        }
         sweep(root, &id);
     }
+    register(user_data, exe, &id, listed)?;
+    Ok(id)
+}
+
+/// Olo Passwords for the Chrome installed on the computer, whose install
+/// folder is root's: packed and signed with this home's key in `root`
+/// (where Olo's own copy's is), and said so for Olo Doctor to copy and
+/// list as root (`olo_system::chrome::FOR_INSTALLED`); `exe` registered
+/// as its host for the profiles in `user_data`, for this home's
+/// extension and the one `listed` for every Chrome on the computer. This
+/// home's extension's id.
+pub fn set_up_installed(root: &Path, user_data: &Path, exe: &Path, listed: Option<&str>) -> std::io::Result<String> {
+    let key = key(root)?;
+    let spki = key.verifying_key().to_public_key_der().map_err(std::io::Error::other)?;
+    let id = id_of(spki.as_bytes());
+    // (The extension first: what's said of it is then there.)
+    put(&root.join("olo-passwords.crx"), &crx(&key, &zip()))?;
+    let packed = olo_system::chrome::Packed { id: id.clone(), version: version() };
+    put(&root.join(olo_system::chrome::FOR_INSTALLED), &serde_json::to_vec_pretty(&packed)?)?;
+    register(user_data, exe, &id, listed)?;
+    Ok(id)
+}
+
+/// `exe` registered as Olo Passwords' host for the profiles in
+/// `user_data`, under its name and its name from before the rename: for
+/// the extension `id`, and the one `listed` for every Chrome on the
+/// computer where that's another.
+fn register(user_data: &Path, exe: &Path, id: &str, listed: Option<&str>) -> std::io::Result<()> {
+    let origins: Vec<String> = std::iter::once(id).chain(listed.filter(|l| *l != id)).map(|i| format!("chrome-extension://{i}/")).collect();
     let manifest = json!({
         "name": HOST,
         "description": "Olo Passwords",
         "path": exe,
         "type": "stdio",
-        "allowed_origins": [format!("chrome-extension://{id}/")],
+        "allowed_origins": origins,
     });
     put(&user_data.join("NativeMessagingHosts").join(format!("{HOST}.json")), &serde_json::to_vec_pretty(&manifest)?)?;
     let mut old = manifest;
     old["name"] = OLD_HOST.into();
-    put(&user_data.join("NativeMessagingHosts").join(format!("{OLD_HOST}.json")), &serde_json::to_vec_pretty(&old)?)?;
-    Ok(id)
+    put(&user_data.join("NativeMessagingHosts").join(format!("{OLD_HOST}.json")), &serde_json::to_vec_pretty(&old)?)
 }
 
 /// Every listing of another copy of Olo Passwords in the install's
@@ -303,8 +349,8 @@ mod tests {
         let (root, data) = (dir.join("root"), dir.join("data"));
         let chrome = root.join("157.0.8103.38");
         std::fs::create_dir_all(&chrome).unwrap();
-        let id = set_up(&root, &chrome, &data, Path::new("/usr/bin/olo-chrome")).unwrap();
-        assert_eq!(id, set_up(&root, &chrome, &data, Path::new("/usr/bin/olo-chrome")).unwrap(), "the same key");
+        let id = set_up(&root, &chrome, &data, Path::new("/usr/bin/olo-chrome"), None).unwrap();
+        assert_eq!(id, set_up(&root, &chrome, &data, Path::new("/usr/bin/olo-chrome"), None).unwrap(), "the same key");
         let ext: serde_json::Value = serde_json::from_slice(&std::fs::read(chrome.join(format!("extensions/{id}.json"))).unwrap()).unwrap();
         assert_eq!(ext["external_version"], version());
         let host: serde_json::Value = serde_json::from_slice(&std::fs::read(data.join("NativeMessagingHosts/com.olodesktop.passwords.json")).unwrap()).unwrap();
@@ -332,7 +378,7 @@ mod tests {
         // extension, which stays.
         std::fs::write(old.join("extensions/nmdffaeonmnhpmjbnokegkoaogipjcip.json"), br#"{"external_crx":"/var/tmp/x/data/olo/chrome/olo-passwords.crx","external_version":"1.7.0"}"#).unwrap();
         std::fs::write(old.join("extensions/aaaabbbbccccddddeeeeffffgggghhhh.json"), br#"{"external_crx":"/opt/other.crx","external_version":"2"}"#).unwrap();
-        let id = set_up(&root, &root.join("current"), &dir.join("data"), Path::new("/usr/bin/olo-chrome")).unwrap();
+        let id = set_up(&root, &root.join("current"), &dir.join("data"), Path::new("/usr/bin/olo-chrome"), None).unwrap();
         assert!(!old.join("extensions/nmdffaeonmnhpmjbnokegkoaogipjcip.json").exists());
         assert!(old.join("extensions/aaaabbbbccccddddeeeeffffgggghhhh.json").exists());
         assert!(new.join(format!("extensions/{id}.json")).exists());
@@ -341,7 +387,7 @@ mod tests {
 
         // A sandbox's olo-chrome (a home of its own) running this Chrome.
         let sandbox = dir.join("sandbox/olo/chrome");
-        let theirs = set_up(&sandbox, &new, &dir.join("sandbox-data"), Path::new("/usr/bin/olo-chrome")).unwrap();
+        let theirs = set_up(&sandbox, &new, &dir.join("sandbox-data"), Path::new("/usr/bin/olo-chrome"), None).unwrap();
         assert_eq!(theirs, id, "the install's extension");
         assert_eq!(listed(), 1, "nothing of its own listed");
         assert!(!sandbox.join("extension-key.der").exists() && !sandbox.join("olo-passwords.crx").exists());
@@ -350,6 +396,42 @@ mod tests {
         // An install no one has set up: nothing to register yet.
         let bare = dir.join("bare/158.0");
         std::fs::create_dir_all(&bare).unwrap();
-        assert!(set_up(&sandbox, &bare, &dir.join("sandbox-data"), Path::new("/usr/bin/olo-chrome")).is_err());
+        assert!(set_up(&sandbox, &bare, &dir.join("sandbox-data"), Path::new("/usr/bin/olo-chrome"), None).is_err());
+    }
+
+    /// The Chrome installed on the computer: the extension packed in the
+    /// home folder and said so for Olo Doctor, and its host registered for
+    /// it and for the one listed for every Chrome on the computer. Olo's
+    /// own copy lists its own only where no other is listed so: two Olo
+    /// Passwords in one Chrome otherwise.
+    #[test]
+    fn the_installed_chrome_and_the_one_listed_for_the_computer() {
+        let scratch = crate::test_dir::new("installed-");
+        let dir = scratch.path();
+        let (root, data, exe) = (dir.join("root"), dir.join("data"), Path::new("/usr/bin/olo-chrome"));
+        let host = || {
+            let m: serde_json::Value = serde_json::from_slice(&std::fs::read(data.join("NativeMessagingHosts/com.olodesktop.passwords.json")).unwrap()).unwrap();
+            m["allowed_origins"].as_array().unwrap().iter().map(|o| o.as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        let origin = |id: &str| format!("chrome-extension://{id}/");
+        let id = set_up_installed(&root, &data, exe, None).unwrap();
+        let packed: olo_system::chrome::Packed = serde_json::from_slice(&std::fs::read(root.join(olo_system::chrome::FOR_INSTALLED)).unwrap()).unwrap();
+        assert_eq!(packed, olo_system::chrome::Packed { id: id.clone(), version: version() });
+        assert!(std::fs::read(root.join("olo-passwords.crx")).unwrap().starts_with(b"Cr24"));
+        assert_eq!(host(), [origin(&id)]);
+        // Another account's listed for the computer by Olo Doctor.
+        let other = "aaaabbbbccccddddeeeeffffgggghhhh";
+        assert_eq!(set_up_installed(&root, &data, exe, Some(other)).unwrap(), id);
+        assert_eq!(host(), [origin(&id), origin(other)]);
+        // Olo's own copy: its own listed beside this home's own...
+        let chrome = root.join("157.0.8103.38");
+        std::fs::create_dir_all(&chrome).unwrap();
+        assert_eq!(set_up(&root, &chrome, &data, exe, Some(&id)).unwrap(), id);
+        assert!(chrome.join(format!("extensions/{id}.json")).exists());
+        assert_eq!(host(), [origin(&id)]);
+        // ...and taken out where another is listed for the computer.
+        set_up(&root, &chrome, &data, exe, Some(other)).unwrap();
+        assert!(!chrome.join(format!("extensions/{id}.json")).exists());
+        assert_eq!(host(), [origin(&id), origin(other)]);
     }
 }

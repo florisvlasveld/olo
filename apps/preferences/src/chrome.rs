@@ -1,12 +1,13 @@
 //! Google Chrome (olo-chrome): which Chrome Olo starts. Olo's own copy is
 //! downloaded from Google into the home folder and updated by Olo, and
-//! is the only one Olo Passwords works in (Olo lists its extension in
-//! Chrome's install folder). The one Google's package installed for the
-//! whole computer is updated by the system. olo-chrome asks the first
-//! time it starts with no copy of Olo's own and that one there
-//! (`chrome.use_installed`); this page changes the answer.
+//! Olo Passwords works in it (Olo lists its extension in Chrome's install
+//! folder). The one Google's package installed for the whole computer is
+//! updated by the system, and has Olo Passwords once Olo Doctor lists it
+//! for every Chrome on the computer, as root (`olo_system::chrome`).
+//! olo-chrome asks the first time it starts with no copy of Olo's own and
+//! that one there (`chrome.use_installed`); this page changes the answer.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::form::Ui;
 
@@ -25,10 +26,12 @@ pub fn ui(ui: &mut Ui) {
         });
         ui.enabled_if(on_computer, |ui| {
             ui.radio("The one installed on this computer", installed, |s| s.chrome.use_installed = true);
-            ui.note(if on_computer {
-                "Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings."
-            } else {
+            ui.note(if !on_computer {
                 "Google Chrome isn’t installed on this computer."
+            } else if olo_system::chrome::listed(Path::new("/")).is_some() {
+                "Google’s package, in /opt/google/chrome. Your system keeps it up to date, and Olo Passwords works in it."
+            } else {
+                "Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Doctor can add Olo Passwords to it."
             });
         });
         if on_computer {

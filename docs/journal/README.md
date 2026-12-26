@@ -2382,6 +2382,12 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 
 ![Display lists the GPUs that draw](2026-12-11/135644-display-lists-the-gpus-that-draw.png)
 
+### Olo Passwords in the installed Chrome
+
+*13:08* — Where Olo starts Google's Chrome package, Olo Doctor offers Add It: as root it copies Olo Passwords to /usr/local/share/olo/chrome and lists it in /usr/share/google-chrome/extensions, and Chrome adds it at its next start (top right: its popup there, answered by Olo's helper). Preferences ▸ Google Chrome says so once it's in. The password is asked for again only when the extension's version grows.
+
+![Olo Passwords in the installed Chrome](2026-12-11/130850-olo-passwords-in-the-installed-chrome.png)
+
 ### Regional dates in Calendar
 
 *12:34* — The event editor uses the session’s date order and Olo’s month and weekday names. The menus line up below the longest label. A guest can remove their own invitation again.

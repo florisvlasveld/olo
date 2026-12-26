@@ -7501,8 +7501,8 @@ Google (8.8.8.8)
 Google Chrome
 Google Chrome
 
-Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works only in Olo’s own copy.
-Google Chrome установлен на этом компьютере, но собственной копии у Olo нет.\n\nOlo может запускать установленный Chrome, который обновляет система, или скачать собственную копию у Google в вашу домашнюю папку. Olo Passwords работает только в собственной копии Olo.
+Google Chrome is installed on this computer, but Olo has no copy of its own.\n\nOlo can start the installed Chrome, which your system keeps up to date, or download its own from Google into your home folder. Olo Passwords works in Olo’s own copy, and in the installed Chrome once Olo Doctor adds it.
+Google Chrome установлен на этом компьютере, но собственной копии у Olo нет.\n\nOlo может запускать установленный Chrome, который обновляет система, или скачать собственную копию у Google в вашу домашнюю папку. Olo Passwords работает в собственной копии Olo и в установленном Chrome, когда Olo Doctor его добавит.
 
 Google Chrome isn’t installed on this computer.
 Google Chrome не установлен на этом компьютере.
@@ -7528,8 +7528,11 @@ Google больше не принимает эти данные входа. Во
 Google’s coding agent (agy).
 Агент для разработки от Google (agy).
 
-Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Passwords doesn’t work in it. If Chrome doesn’t offer to save passwords there, turn saving on in Google Password Manager ▸ Settings.
-Пакет Google в /opt/google/chrome. Его обновляет система. Olo Passwords в нём не работает. Если Chrome не предлагает сохранить пароль, включите сохранение в Менеджере паролей Google ▸ Настройки.
+Google’s package, in /opt/google/chrome. Your system keeps it up to date, and Olo Passwords works in it.
+Пакет Google в /opt/google/chrome. Его обновляет система, и Olo Passwords в нём работает.
+
+Google’s package, in /opt/google/chrome. Your system keeps it up to date. Olo Doctor can add Olo Passwords to it.
+Пакет Google в /opt/google/chrome. Его обновляет система. Olo Doctor может добавить в него Olo Passwords.
 
 Google’s service doesn’t work through it. Antigravity uses its own sign-in again: restart it if it’s running, and sign in if it asks.
 Служба Google через него не работает. Antigravity снова использует собственный вход: перезапустите его, если он запущен, и войдите, если он попросит.

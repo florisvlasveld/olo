@@ -36428,15 +36428,44 @@ goes away or loses its execute bits, Olo starts or offers its own copy.
 Older settings files default to Olo's copy. A save from an older client
 that omits the Chrome setting keeps the current choice.
 
-Olo Passwords works in Olo's own copy. The two copies share the same
-Chrome profile. Olo's copy fills in Chrome's password-saving settings
-only where no value is set. On a switch, `prefs.rs` clears just the
-defaults it recorded and only while the Preferences file matches Olo's
-write. Olo restores those defaults when you switch back, provided the
-profile still leaves them unset. If Chrome has since written the file
-or the profile predates the record, Olo keeps the saved values. In the
-installed Chrome you can turn saving on in Google Password Manager ▸
-Settings. [Chrome Help](https://support.google.com/accounts/answer/95606)
+Olo Passwords works in Olo's own copy, and in the installed Chrome once
+Olo Doctor has listed it for the computer, as root. Chrome takes an
+extension from outside its Web Store only where a folder root owns
+lists it (its install folder's `extensions`, or
+`/usr/share/google-chrome/extensions`, where Fedora's GNOME and KDE
+integration packages list theirs), and branded Chrome ignores
+`--load-extension` (since 137). So at each start of the installed
+Chrome `extension::set_up_installed` packs the extension in Olo's
+Chrome folder, signed with this home's key as for Olo's own copy,
+writes `installed-chrome.json` beside it (its id and version:
+`olo_system::chrome::FOR_INSTALLED`) and registers the host for that id
+and for the one listed for the computer. Olo Doctor's
+`chrome-passwords:missing` (Add It) copies the packed extension to
+`/usr/local/share/olo/chrome/olo-passwords.crx` and lists it in
+`/usr/share/google-chrome/extensions/ID.json`; `chrome-passwords:older`
+(Update It) does the same when the extension's version has grown, in
+place of another account's older copy too. Every Chrome on the computer
+reads that folder, Olo's own copy and every account's: signed with the
+person's key, the listed copy has the id of their own copy's, so one
+Chrome never has two, and Olo's own copy lists its own only where no
+other id is listed (`extension::set_up`'s `listed`). Tested on Chrome
+158 without root: in a private mount namespace (`unshare -r -m`, a
+scratch folder bind-mounted over `/usr/share/google-chrome/extensions`),
+headless Chrome on a throwaway profile installed the listed extension
+without asking. Preferences ▸ Google Chrome says whether Olo Passwords
+is in the installed Chrome or Olo Doctor can add it.
+
+The two copies share the same Chrome profile. Where Olo Passwords
+works, `prefs.rs` fills in Chrome's password-saving settings only where
+no value is set (`prefs::apply`'s `passwords`). A Chrome without it
+(the installed one before Olo Doctor lists Olo Passwords) clears just
+the defaults Olo recorded, and only while the Preferences file matches
+Olo's write. Olo sets them again once Olo Passwords works there,
+provided the profile still leaves them unset. If Chrome has since
+written the file or the profile predates the record, Olo keeps the
+saved values. In the installed Chrome without Olo Passwords you can
+turn saving on in Google Password Manager ▸ Settings. [Chrome
+Help](https://support.google.com/accounts/answer/95606)
 
 The system's package manager updates the installed browser. The Olo
 launcher runs its daily update check only when it starts Olo's own copy.
