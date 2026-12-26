@@ -15,7 +15,15 @@ use zbus::{
     zvariant::{ObjectPath, OwnedValue},
 };
 
+#[path = "../../../tools/dev/test_dir.rs"]
+#[allow(dead_code)]
+mod test_dir;
+
 const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(75);
+
+/// The most threads the child has for blocking work. The wake locks' test
+/// keeps them all busy.
+pub(crate) const WORKERS: usize = 4;
 
 #[test]
 #[ignore = "live: session teardown on a private olo-bus"]
@@ -35,9 +43,11 @@ pub(crate) fn on_a_private_bus(exercise: fn()) {
         exercise();
         return;
     }
-    static HOMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let home = std::env::temp_dir().join(format!("portal-{}-{}", std::process::id(), HOMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
-    std::fs::create_dir(&home).unwrap();
+    // Room for the longest socket name in it, in the 107 bytes a socket's
+    // path can have.
+    let longest = olo_protocol::eis_socket(std::path::Path::new(""), "display");
+    let folder = test_dir::with_limit("portal-", 107 - 1 - longest.as_os_str().len());
+    let home = folder.path();
     let address = format!("unix:path={}/bus", home.display());
     let exe = std::env::current_exe().unwrap();
     let target = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target")));
@@ -45,15 +55,16 @@ pub(crate) fn on_a_private_bus(exercise: fn()) {
     child
         .env_clear()
         .env("OLO_PORTAL_CHILD", "1")
-        .env("HOME", &home)
-        .env("TMPDIR", &home)
-        .env("XDG_RUNTIME_DIR", &home)
+        .env("HOME", home)
+        .env("TMPDIR", home)
+        .env("XDG_RUNTIME_DIR", home)
+        .env("BLOCKING_MAX_THREADS", WORKERS.to_string())
         .env("OLO_SOCKET", home.join("display"))
         .env("DBUS_SESSION_BUS_ADDRESS", &address)
         .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}/absent", home.display()))
         .args(["--ignored", "--exact", std::thread::current().name().unwrap(), "--nocapture"]);
     let mut bus =
-        Command::new(target.join("debug/olo-bus")).env_clear().env("HOME", &home).env("XDG_RUNTIME_DIR", &home).args([&address, "--ready", "--with-parent"]).stdout(Stdio::piped()).spawn().unwrap();
+        Command::new(target.join("debug/olo-bus")).env_clear().env("HOME", home).env("XDG_RUNTIME_DIR", home).args([&address, "--ready", "--with-parent"]).stdout(Stdio::piped()).spawn().unwrap();
     let stdout = bus.stdout.take().unwrap();
     let (ready, wait) = mpsc::channel();
     let reader = std::thread::Builder::new().spawn(move || {
@@ -66,7 +77,7 @@ pub(crate) fn on_a_private_bus(exercise: fn()) {
     let _ = bus.kill();
     let stopped = bus.wait();
     let joined = reader.map(|thread| thread.join());
-    std::fs::remove_dir_all(home).unwrap();
+    folder.close().unwrap();
     stopped.unwrap();
     joined.unwrap().unwrap();
     assert!(result.unwrap().success());
@@ -81,7 +92,7 @@ type Options = HashMap<String, OwnedValue>;
 fn exercise() {
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap();
     let (send, events) = mpsc::channel();
-    let backend = portal::serve(Some(&address), move |event| send.send(event).unwrap()).unwrap();
+    let backend = portal::serve(Some(&address), move |event| send.send(event).unwrap(), Default::default()).unwrap();
     let connect = || Builder::address(address.as_str()).unwrap().build().unwrap();
     let owner = connect();
     let other = connect();
@@ -98,18 +109,24 @@ fn exercise() {
         let (code, _): (u32, Options) = service(&owner, REMOTE).call("SelectDevices", &(&request, &path, "example", Options::new())).unwrap();
         code
     };
-    let monitor = |path: &ObjectPath<'_>| {
-        let reply: u32 = service(&owner, "org.freedesktop.impl.portal.Inhibit").call("CreateMonitor", &(&request, path, "example", "")).unwrap();
+    let monitor = |who: &Connection, path: &ObjectPath<'_>| {
+        let reply: u32 = service(who, "org.freedesktop.impl.portal.Inhibit").call("CreateMonitor", &(&request, path, "example", "")).unwrap();
         assert_eq!(reply, 2);
     };
     // The desktop portal closes a refused monitor without an app Close.
-    monitor(&path);
+    monitor(&owner, &path);
     close(&owner).expect("the frontend can finish a refused monitor");
+    // A new frontend can start before Olo has heard that the last one is
+    // gone, and it uses the same paths.
+    monitor(&owner, &path);
+    monitor(&other, &path);
+    close(&other).expect("the next frontend can finish a refused monitor at the same path");
     assert!(matches!(close(&owner), Err(zbus::Error::MethodError(name, ..)) if name.as_str() == "org.freedesktop.DBus.Error.UnknownObject"));
 
     assert_eq!(create(&owner, REMOTE), 0);
     assert_eq!(create(&owner, CAST), 2);
     assert_eq!(create(&owner, KEYS), 2);
+    monitor(&other, &path);
     assert!(matches!(close(&other), Err(zbus::Error::MethodError(name, ..)) if name.as_str() == "org.freedesktop.DBus.Error.AccessDenied"));
     assert_eq!(select(), 0);
     let (code, _): (u32, Options) = service(&owner, KEYS).call("ListShortcuts", &(&request, &path)).unwrap();
@@ -175,7 +192,7 @@ fn exercise() {
     assert_eq!(create(&owner, REMOTE), 0);
     let orphan = |i| ObjectPath::try_from(format!("{path}_{i}")).unwrap();
     for i in 0..=crate::session::MAX_REPLIES {
-        monitor(&orphan(i));
+        monitor(&owner, &orphan(i));
     }
     assert!(session(&owner, &orphan(0)).call::<_, _, ()>("Close", &()).is_err());
     for i in 1..=crate::session::MAX_REPLIES {

@@ -6330,6 +6330,11 @@ it.
   resume work after a failed binary replacement without registering
   `on_upgrade_check`. Use `olo_kit::compositor_lost()` to release
   waits for window input while still letting disk work finish.
+- `olo_kit::before_connecting(f)`: a service that has to answer while
+  app_server is away starts its thread in `f` (olo-portal's bus). `run`
+  calls `f` after its own changes to the environment and before it waits
+  for app_server. Don't start a thread before `run`: those changes need
+  the program to have one thread.
 - Tips are `olo_kit::tip` (the palette's tooltip colours, BeOS's pale
   yellow in light mode): see "Tips" above.
 - `olo_kit::stay_resident()` keeps an app such as Tracker or Mail running
@@ -22505,7 +22510,9 @@ exported), each its own view answering its request once (`ui::Answer`):
 a dialog that goes without an answer (closed from its tab, cancelled by
 the app through its `Request`, which closes the window) answers no as
 its view is released. The `Portal` entity keeps each dialog's window by
-its request, for the app's Cancel and for holding an upgrade off.
+its request, for the app's Cancel and for holding an upgrade off. If
+app_server restarts, the dialog is gone and nobody can answer it, so
+olo-portal doesn't wait for it then.
 
 - **D-Bus** (`portal.rs`): CreateSession serves an
   `impl.portal.Session` at the handle the portal chose (Close drops its
@@ -22534,7 +22541,8 @@ its request, for the app's Cancel and for holding an upgrade off.
   xdg-desktop-portal 1.22.1 also calls `Close` after Olo refuses
   Inhibit's `CreateMonitor` (response 2). In both cases Olo keeps
   only the reply object until the caller closes it, reuses the path
-  or disconnects. Olo keeps at most 64 replies for up to 25 seconds.
+  or disconnects. A new frontend's monitor can also take the place of
+  an earlier frontend's. Olo keeps at most 64 replies for up to 25 seconds.
   The private bus test in `session_tests.rs` exercises both sequences.
 - **Wake locks** (`inhibit.rs`). A hold is recorded with the
   connection that asked before olo-portal asks app_server for it. It
@@ -22545,9 +22553,13 @@ its request, for the app's Cancel and for holding an upgrade off.
   because the signal that it left can come first. A hold has 10 s from
   the call to be granted, less than the 25 s a D-Bus caller waits. That
   includes the wait for one of the worker threads, which calls that wait
-  for a person can keep busy. A worker doesn't ask app_server for a hold
+  for a person can keep busy. If app_server isn't there or closes the
+  connection before it answers, olo-portal asks again each second until
+  the 10 s are over. A worker doesn't ask app_server for a hold
   that has ended or is too late, because asking lights a sleeping
-  display.
+  display. It checks before connecting and again once connected, since
+  app_server can be slow to take a connection. A hold that app_server has
+  granted before is never too late.
   A request's `Close` can come right behind its `Inhibit`. zbus runs
   each call as a task of its own and could look for the request before
   `Inhibit` had exported it. The interface therefore has
@@ -22555,8 +22567,42 @@ its request, for the app's Cancel and for holding an upgrade off.
   not wait for app_server, for files or for a reply from the bus. So
   `Inhibit` replies once the request exists, and app_server gets the
   hold shortly after.
-  `a_wake_lock_ends_with_its_request_and_its_caller` covers these
-  cases on a private bus.
+  app_server closes its connections when it restarts. The kit then
+  re-executes olo-portal as well, as it does when olo-portal's own file
+  is replaced. olo-portal hands its holds to the next process through
+  `olo_kit::on_upgrade`: cookie, caller, request, program, reason and,
+  for a hold that app_server hasn't granted yet, when its 10 s are over.
+  That is a time on CLOCK_MONOTONIC, which goes on during the exec.
+  From then on it doesn't answer a caller who lets go of a hold, because
+  the next process has that hold. The caller gets an error from the bus,
+  or the answer if the next process can't start. A program can only let go
+  of its hold with the cookie. So the hand-over waits up to 1 s for cookies
+  that are on their way to their callers, and ends the hold of a program
+  whose cookie hasn't left by then.
+  The next process has the requests on the bus before it takes its names.
+  Then it drops the holds of callers who left meanwhile. It also asks
+  xdg-desktop-portal, with `Introspect`, whether it still has each
+  request, because an app can leave while no portal is there to hear of
+  it. It gets the others from app_server again, except requests that
+  weren't granted in time. Those stay only for their `Close`. If another
+  service has taken `org.freedesktop.ScreenSaver` meanwhile, the programs'
+  holds end, because their `UnInhibit` goes to that service now. If
+  app_server isn't there, olo-portal asks again after 1 s, then after
+  twice as long each time, six times at most. Each hold has one task that
+  does this (`Holds::stay`). While a screen is shared olo-portal
+  isn't re-executed, and it gets its holds again itself.
+  Cookies start at a random number and go on from there in the next
+  process, so an app that lets go of an old one can't end another app's
+  hold.
+  The kit waits for app_server before the app is up. olo-portal serves
+  the bus before that (`before_connecting`), so its names are gone for a
+  fraction of a second. What needs a dialog waits until the app is up. A
+  caller who lets go while the names are gone isn't heard, and that hold
+  ends when the caller leaves the bus.
+  Three tests in `inhibit.rs` cover this on a private bus:
+  `a_wake_lock_ends_with_its_request_and_its_caller`,
+  `a_wake_lock_outlasts_app_server_and_the_portal` and
+  `a_wake_lock_is_handed_over_if_its_caller_has_the_cookie`.
 - **The picker** (`picker.rs`): a fixed dialog over the asking
   window: who asks (from the app id; "An app" when the
   portal can't tell, as for unsandboxed apps), the screens and the

@@ -103,6 +103,8 @@ struct Entry {
     path: OwnedObjectPath,
     owner: zbus::names::OwnedUniqueName,
     lifetime: Lifetime,
+    /// A monitor that was refused. It never holds a grant.
+    monitor: bool,
     // Serialize export, notification and removal for this path only.
     state: async_lock::Mutex<State>,
 }
@@ -138,7 +140,7 @@ impl Registry {
                 }
             }
         }
-        let Some(entry) = self.export(conn, owner, path, install).await else { return false };
+        let Some(entry) = self.export(conn, owner, path, false, install).await else { return false };
         // NameOwnerChanged might have arrived before the reservation.
         match Self::connected(conn, owner).await {
             Ok(true) => !entry.lifetime.closed(),
@@ -152,12 +154,13 @@ impl Registry {
         }
     }
 
-    /// Only give the caller's Close an object to reach. This never waits
+    /// Only give the caller's Close an object to reach, also where a
+    /// monitor of a frontend before it still has one. This never waits
     /// for a reply from the bus (`inhibit.rs` says why), so whether the
     /// caller left before the reservation is checked afterwards.
     pub async fn refuse(&self, conn: &Connection, header: Header<'_>, path: &OwnedObjectPath) {
         let Some(owner) = header.sender() else { return };
-        let Some(entry) = self.export(conn, owner, path, |_| None).await else { return };
+        let Some(entry) = self.export(conn, owner, path, true, |_| None).await else { return };
         let (registry, bus) = (self.clone(), conn.clone());
         let check = async move {
             match Self::connected(&bus, &entry.owner).await {
@@ -171,17 +174,17 @@ impl Registry {
 
     /// Reserve before exporting. A Close already in flight can see
     /// the object as soon as at() succeeds.
-    async fn export(&self, conn: &Connection, owner: &zbus::names::UniqueName<'_>, path: &OwnedObjectPath, install: impl FnOnce(Lifetime) -> Option<Release>) -> Option<Arc<Entry>> {
+    async fn export(&self, conn: &Connection, owner: &zbus::names::UniqueName<'_>, path: &OwnedObjectPath, monitor: bool, install: impl FnOnce(Lifetime) -> Option<Release>) -> Option<Arc<Entry>> {
         // After Closed, the same frontend can reuse the path without
         // sending Close.
         let previous = self.0.lock().unwrap().paths.get(path).cloned();
-        if let Some(old) = previous.filter(|old| old.owner.as_str() == owner.as_str()) {
+        if let Some(old) = previous.filter(|old| old.owner.as_str() == owner.as_str() || (monitor && old.monitor)) {
             if matches!(*old.state.lock().await, State::Open(_)) {
                 return None;
             }
             self.retire(conn, &old).await;
         }
-        let entry = Arc::new(Entry { path: path.clone(), owner: owner.clone().into(), lifetime: Lifetime::default(), state: async_lock::Mutex::new(State::Gone) });
+        let entry = Arc::new(Entry { path: path.clone(), owner: owner.clone().into(), lifetime: Lifetime::default(), monitor, state: async_lock::Mutex::new(State::Gone) });
         let mut state = entry.state.lock().await;
         {
             let mut objects = self.0.lock().unwrap();

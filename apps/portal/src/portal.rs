@@ -475,9 +475,10 @@ impl RequestObject {
 }
 
 /// Serve the backend on the session bus (or `address`, a test's), taking
-/// the name; until the connection drops.
-pub fn serve(address: Option<&str>, to_ui: impl Fn(ToUi) + Send + Sync + 'static) -> zbus::Result<zbus::blocking::Connection> {
-    let builder = match address {
+/// the name; until the connection drops. `holds` are the wake locks taken
+/// over from the process before.
+pub fn serve(address: Option<&str>, to_ui: impl Fn(ToUi) + Send + Sync + 'static, holds: crate::inhibit::Holds) -> zbus::Result<zbus::blocking::Connection> {
+    let mut builder = match address {
         Some(a) => zbus::blocking::connection::Builder::address(a)?,
         None => zbus::blocking::connection::Builder::session()?,
     };
@@ -496,9 +497,12 @@ pub fn serve(address: Option<&str>, to_ui: impl Fn(ToUi) + Send + Sync + 'static
     let remote = crate::remote::RemoteDesktop::new(shared.clone());
     let settings = crate::settings::Settings::default();
     let notification = crate::notification::Notification::default();
-    let inhibit = crate::inhibit::Inhibit { registry: registry.clone(), holds: Default::default() };
-    let saver = crate::inhibit::ScreenSaver::default();
-    let holds = [inhibit.holds.clone(), saver.0.clone()];
+    let inhibit = crate::inhibit::Inhibit { registry: registry.clone(), holds: holds.clone() };
+    let saver = crate::inhibit::ScreenSaver(holds.clone());
+    let taken = holds.cookies();
+    for (request, held) in holds.requests() {
+        builder = builder.serve_at(request, held)?;
+    }
     let conn = builder
         .serve_at(PATH, ScreenCast { shared })?
         .serve_at(PATH, remote)?
@@ -516,7 +520,7 @@ pub fn serve(address: Option<&str>, to_ui: impl Fn(ToUi) + Send + Sync + 'static
         .serve_at(PATH, settings.clone())?
         .serve_at(PATH, notification.clone())?
         .build()?;
-    crate::inhibit::watch_owners(&conn, holds, registry)?;
+    crate::inhibit::watch_owners(&conn, holds.clone(), registry)?;
     crate::settings::follow(conn.clone(), settings);
     crate::notification::follow(conn.clone(), notification);
     let flags = zbus::fdo::RequestNameFlags::DoNotQueue.into();
@@ -527,7 +531,9 @@ pub fn serve(address: Option<&str>, to_ui: impl Fn(ToUi) + Send + Sync + 'static
     // Wake locks the older way, unless something else has it.
     if let Err(e) = crate::inhibit::serve_screensaver(&conn, saver) {
         tracing::info!("portal: not serving org.freedesktop.ScreenSaver: {e}");
+        holds.end_programs(&taken);
     }
+    holds.resume(conn.inner(), taken);
     Ok(conn)
 }
 

@@ -156,6 +156,28 @@ pub fn app_name(app_id: &str) -> String {
 /// Shared with the upgrade's thread, which waits while any is up.
 type Open = std::sync::Arc<olo_sync::Mutex<Vec<(String, ui::Shown)>>>;
 
+/// The way from the bus to the app. What comes before the app is up waits
+/// for it.
+enum ToApp {
+    Waiting(Vec<portal::ToUi>),
+    Up(olo_kit::Proxy),
+}
+
+impl ToApp {
+    fn send(&mut self, message: portal::ToUi) {
+        match self {
+            ToApp::Waiting(messages) => messages.push(message),
+            ToApp::Up(proxy) => proxy.send(message),
+        }
+    }
+
+    fn up(&mut self, proxy: olo_kit::Proxy) {
+        if let ToApp::Waiting(messages) = std::mem::replace(self, ToApp::Up(proxy)) {
+            messages.into_iter().for_each(|message| self.send(message));
+        }
+    }
+}
+
 /// What the portal keeps, on the app's looper.
 struct Portal {
     open: Open,
@@ -405,37 +427,47 @@ fn main() -> std::process::ExitCode {
     if address.is_none() && instance::forward(APP_ID, &args) {
         return std::process::ExitCode::SUCCESS;
     }
+    let to_app = std::sync::Arc::new(olo_sync::Mutex::new(ToApp::Waiting(Vec::new())));
+    let bus = std::sync::Arc::new(olo_sync::Mutex::new(None));
+    let (to_ui, slot) = (to_app.clone(), bus.clone());
+    // On the bus before the app is up: the kit waits for app_server first,
+    // for seconds while it restarts, and callers can't let go of anything
+    // meanwhile.
+    olo_kit::before_connecting(move || {
+        let holds = inhibit::Holds::taken_over(olo_kit::restored_state());
+        let (left, stayed) = (holds.clone(), holds.clone());
+        olo_kit::on_upgrade(move |_| left.hand_over(inhibit::COOKIES_OUT));
+        olo_kit::on_upgrade_failed(move || stayed.carry_on());
+        std::thread::Builder::new()
+            .name("portal-bus".into())
+            .spawn(move || match portal::serve(address.as_deref(), move |m| to_ui.lock().unwrap().send(m), holds) {
+                // Serve until the app exits.
+                Ok(conn) => {
+                    *slot.lock().unwrap() = Some(conn);
+                    loop {
+                        std::thread::park();
+                    }
+                }
+                Err(e) => {
+                    eprintln!("olo-portal: can't serve {}: {e}", portal::NAME);
+                    std::process::exit(1);
+                }
+            })
+            .expect("thread");
+    });
     olo_kit::run(APP_ID, move |app| {
         olo_kit::background_app();
         // (`--stop` comes this way, in a test's session too.)
         let proxy = olo_kit::proxy();
         instance::listen(APP_ID, proxy.clone());
-        let bus = std::sync::Arc::new(olo_sync::Mutex::new(None));
-        let slot = bus.clone();
-        std::thread::Builder::new()
-            .name("portal-bus".into())
-            .spawn(move || {
-                let to_ui = proxy.clone();
-                match portal::serve(address.as_deref(), move |m| to_ui.send(m)) {
-                    // Serve until the app exits.
-                    Ok(conn) => {
-                        *slot.lock().unwrap() = Some(conn);
-                        loop {
-                            std::thread::park();
-                        }
-                    }
-                    Err(e) => {
-                        eprintln!("olo-portal: can't serve {}: {e}", portal::NAME);
-                        std::process::exit(1);
-                    }
-                }
-            })
-            .expect("thread");
         let open: Open = Default::default();
         let mut portal = Portal { open: open.clone(), choosers: Vec::new(), bus };
         olo_kit::message_handler(app, move |message, _| portal.message(message));
+        to_app.lock().unwrap().up(proxy);
         // Sharing (or asking to): an upgrade would cut it off, so it waits.
-        olo_kit::upgrade_waits_while(move || stream::live() > 0 || open.lock().unwrap().iter().any(|(_, w)| w.is_open()));
+        // A share finds app_server again when that restarts, but a dialog
+        // is gone for good and nobody can answer it.
+        olo_kit::upgrade_waits_while(move || stream::live() > 0 || (!olo_kit::compositor_lost() && open.lock().unwrap().iter().any(|(_, w)| w.is_open())));
     });
     std::process::ExitCode::SUCCESS
 }

@@ -1382,6 +1382,15 @@ fn takes_launches() -> bool {
     LAUNCH_WHILE.get().is_none_or(|f| f())
 }
 
+static BEFORE_CONNECTING: olo_sync::Mutex<Option<Box<dyn FnOnce() + Send>>> = olo_sync::Mutex::new(None);
+
+/// Has `f` run once [`run`] has made its changes to the environment, which
+/// need the program to have one thread, and before it waits for app_server.
+/// A service starts the thread here that has to answer meanwhile.
+pub fn before_connecting(f: impl FnOnce() + Send + 'static) {
+    *BEFORE_CONNECTING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(f));
+}
+
 /// Runs the program as `app_id` ("olo.deskcalc"): its theme, its socket
 /// for agents, and `build`, which opens its windows. It returns when the
 /// program quits: when its last window closes, unless it's
@@ -1411,6 +1420,11 @@ pub fn run(app_id: &str, build: impl FnOnce(&mut AppCx)) {
     olo_crash::install();
     log_to_stderr();
     olo_kit_base::keys::set_app_id(app_id);
+    let before = BEFORE_CONNECTING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(before) = before {
+        before();
+    }
+    // (This waits for app_server too, for 3 s at most.)
     theme::init();
     // (Quit with what it copied still on the clipboard, it runs on for
     // that alone: launches start a copy of their own meanwhile, and what

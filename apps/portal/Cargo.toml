@@ -40,3 +40,4 @@ fast_image_resize = "5"
 [dev-dependencies]
 # examples/remote_test: a libei sender, as a remote-control program is.
 reis = "0.7"
+tempfile = "3"
