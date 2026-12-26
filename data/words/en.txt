@@ -3431,6 +3431,7 @@ Linux’s own
 Linux’s usual way (cubic) sends until the queues along the path fill, which adds delay; this one measures the path and stays under it (Olo’s module, tcp_bbr3).
 List
 List View
+List running apps
 List:
 Listeners:
 Listening

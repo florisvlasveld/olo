@@ -74,6 +74,14 @@ pub struct DeskbarSettings {
     #[doc(hidden)]
     #[serde(skip)]
     pub running_group_omitted: OmittedFlag,
+    /// Deskbar lists the running applications: a row along the top or
+    /// bottom between the Olo tile and the tray, a column in a corner
+    /// under each workspace's heading. Off, a row shows only the tile,
+    /// the tray and the clock, and a column only its tile, tray and
+    /// widgets, for the Shelf to list the applications. The Background
+    /// Applications widget (`running_group`) stays where the person has
+    /// added it. On unless turned off.
+    pub list_apps: bool,
     /// Where it is on each display ([`Spot`]); `None` from a client
     /// built before it could move (app_server keeps the place it has),
     /// and read as the top right.
@@ -93,6 +101,7 @@ impl Default for DeskbarSettings {
             main_display_only_omitted: OmittedFlag(false),
             running_group: false,
             running_group_omitted: OmittedFlag(false),
+            list_apps: true,
             place: Some(Spot::TopRight),
         }
     }
@@ -112,6 +121,7 @@ struct Wire {
     main_display_only: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     running_group: Option<bool>,
+    list_apps: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<Spot>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -120,7 +130,7 @@ struct Wire {
 
 impl Default for Wire {
     fn default() -> Self {
-        Self { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, main_display_only: None, running_group: None, place: None, pagers: None }
+        Self { widgets: Vec::new(), unread_dots: true, folded: false, others_collapsed: false, main_display_only: None, running_group: None, list_apps: true, place: None, pagers: None }
     }
 }
 
@@ -208,6 +218,7 @@ impl From<DeskbarSettings> for Wire {
             others_collapsed: s.others_collapsed,
             main_display_only: (!s.main_display_only_omitted.0).then_some(s.main_display_only),
             running_group: (!s.running_group_omitted.0).then_some(s.running_group),
+            list_apps: s.list_apps,
             place: s.place,
             pagers,
         }
@@ -225,6 +236,7 @@ impl From<Wire> for DeskbarSettings {
             running_group_omitted: OmittedFlag(w.running_group.is_none()),
             main_display_only: w.main_display_only.unwrap_or(false),
             main_display_only_omitted: OmittedFlag(w.main_display_only.is_none()),
+            list_apps: w.list_apps,
             place: w.place,
             pagers_omitted: OmittedFlag(true),
         };

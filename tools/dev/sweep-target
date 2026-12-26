@@ -1,0 +1,67 @@
+#!/usr/bin/python3
+"""Removes the builds cargo keeps after it has replaced them.
+
+  tools/dev/sweep-target            say how much it would remove
+  tools/dev/sweep-target --remove   remove it
+
+Cargo here keeps each unit's build under target/PROFILE/build/PACKAGE/HASH/
+and leaves the old HASH folder behind when a change (a rebase, a branch
+with other settings) gives the unit a new one. This removes, in each
+PACKAGE folder, the HASH folders written more than an hour before that
+package's newest one. Folders from the same build, for other features or
+targets, are written within the hour and stay. Run it after every large
+build or test run, and look at `df` before the next (docs/AGENT-NOTES.md:
+a full disk took olo-armadad down). Floris's fork only.
+
+It stops, and removes nothing, while cargo is building into debug or
+release. Cargo holds its lock files there (.cargo-lock and the others)
+for the whole build, and this holds them too while it looks and removes,
+so a build started meanwhile waits for it.
+"""
+import fcntl
+import os
+import shutil
+import sys
+
+WINDOW = 3600
+LOCKS = (".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock")
+remove = "--remove" in sys.argv
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "target")
+
+# The descriptors stay open, so their locks hold until this ends.
+held, busy = [], []
+for profile in ("debug", "release"):
+    for name in LOCKS:
+        try:
+            fd = os.open(os.path.join(root, profile, name), os.O_RDONLY | os.O_CLOEXEC)
+        except FileNotFoundError:
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            busy.append(f"target/{profile}")
+            break
+        held.append(fd)
+if busy:
+    sys.exit(f"sweep-target: cargo is building into {' and '.join(busy)}. Run it again once that build has ended.")
+
+total, count = 0, 0
+for profile in ("debug", "release"):
+    base = os.path.join(root, profile, "build")
+    if not os.path.isdir(base):
+        continue
+    for pkg in os.listdir(base):
+        d = os.path.join(base, pkg)
+        hashes = [os.path.join(d, h) for h in os.listdir(d) if os.path.isdir(os.path.join(d, h))]
+        if len(hashes) < 2:
+            continue
+        newest = max(os.stat(h).st_mtime for h in hashes)
+        for h in hashes:
+            if newest - os.stat(h).st_mtime <= WINDOW:
+                continue
+            total += sum(os.lstat(os.path.join(r, f)).st_blocks * 512 for r, _, fs in os.walk(h) for f in fs)
+            count += 1
+            if remove:
+                shutil.rmtree(h)
+print(f"{count} older copies, {total / 2**30:.1f} GB" + (" removed" if remove else " (--remove removes them)"))

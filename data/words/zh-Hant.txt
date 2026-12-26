@@ -10300,6 +10300,9 @@ List
 List View
 列表顯示
 
+List running apps
+列出執行中的 App
+
 List:
 清單：
 

@@ -10369,6 +10369,9 @@ Lijst
 List View
 Lijstweergave
 
+List running apps
+Actieve apps tonen
+
 List:
 Lijst:
 

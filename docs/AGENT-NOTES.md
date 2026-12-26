@@ -5872,10 +5872,18 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
 - The SMC power sensors report microwatts and the temperature sensors
   report millidegrees. `macsmc_hwmon`'s `power1_input` (Total System
   Power) read 49.24 W during a build at load 9.5.
-- The pre-commit hook runs rustfmt on each staged Rust file. Rustfmt
-  follows `mod` declarations and can leave another file changed and
-  unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
-  `updates.rs` on this Mac.
+- The pre-commit hook formats only the lines a commit adds or changes
+  (rustfmt's unstable `--file-lines`, with `skip_children` so it no
+  longer follows `mod` declarations into other files; 2026-12-11).
+  Before, it formatted each staged file whole, and on Floris's fork that
+  rewrote upstream's lines that weren't rustfmt-clean (31 in Deskbar's
+  main.rs) and changed unstaged files (`updates.rs`, beside
+  `crates/protocol/src/lib.rs`). Given one line of a doc comment alone,
+  `--file-lines` took its indent away (rustfmt 1.12.0-nightly
+  2026-11-13), so the hook leaves comment and blank lines out of the
+  ranges. A construct spanning lines it wasn't given can stay as
+  written: a new file of your own is best formatted whole by hand
+  (`rustfmt --unstable-features --config skip_children=true FILE`).
 - **The trackpad's y runs from its top edge (−7363) to its bottom
   (163)**, the M2 pads' way round: palms resting while typing (the
   pad's top corners) sat near −6900, a heel on the bottom edge near
@@ -5920,6 +5928,110 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   two headings.** Git joins `docs/journal/README.md` with no conflict,
   but `tools/journal.py check` then fails ("a day's heading twice"):
   `tools/journal.py redo` writes it again from `entries.json`.
+- **Cargo here keeps each unit's build under
+  `target/debug/build/PACKAGE/HASH/`** (its `fingerprint` and `out`),
+  and `target/debug` has no `deps` or `.fingerprint` folder. To see
+  whether a crate was checked again after an edit, compare that unit's
+  `out` files with the source's time. A `cargo check` of the Shelf after
+  an edit took under a second; it had been checked, not skipped.
+- **Two worktrees can't share a build folder** (`CARGO_BUILD_BUILD_DIR`;
+  cargo 1.102 nightly, 2026-12-23). A workspace crate gets the same unit
+  hash in every worktree, and its dep-info names its sources by relative
+  path. A build in one worktree therefore takes the unit another worktree
+  built whenever that unit is newer than its own sources, and its tests
+  run code from the other tree. Four builders shared the main checkout's
+  `target` for the second review of pull request #226 until one of them
+  saw it. Give each worktree a build folder of its own: a reflink copy
+  of `target/debug` (`cp -a --reflink=always`, which costs nothing
+  until written), then `git ls-files -z | xargs -0 touch` in the
+  worktree, so that no copied unit of a workspace crate is newer than
+  its sources. Afterwards, the workspace packages' folders in
+  `target/debug/build/` of the shared folder were removed, which left
+  the dependencies' units alone. Touching the main checkout's sources
+  instead would have made its release build stale as well.
+- **Under Olo Agent Armada, test desktops go in the agent's own
+  folder:** `TSESSION_DIR=$TMPDIR/olo-dev tools/dev/tsession …` (the
+  sessions in `desks/`, their sockets in `run/`). The daemon's rules
+  keep an agent's files out of `/var/tmp`, which tsession uses by
+  default (Floris, 2026-12-11).
+- **This Mac's disk has little room for a release build** (75 GB,
+  about 8 GB free with `target/debug` gone; 2026-12-11). Cargo keeps a
+  unit it has superseded, so a release build after a rebase onto
+  upstream (the kits changed: every program again) holds the old build
+  and the new one at once. One such build filled the disk: rustc and
+  mold failed with ENOSPC, and olo-armadad died of SIGBUS, taking its
+  agents with it. Look at `df` first. After `cargo clean --release`
+  (8.4 GB), a release build of the 73 packages whose programs are
+  installed was 9.3 GB when done (it stopped at 8.1 GB with 61 of their
+  79 programs linked, and finished after 4.5 GB were freed).
+  `tools/dev/sweep-target --remove` removes the units cargo has
+  superseded (in each `target/PROFILE/build/PACKAGE/`, the `HASH`
+  folders written more than an hour before that package's newest). Run
+  it after every large build or test run, and look at `df` before the
+  next (Floris, 2026-12-12: "We should remember to regularly free up
+  space on the disk again"). That day a test build of `local`, whose
+  `compress-debug-sections` branch gives every unit a new hash, took the
+  disk from 8.6 GB free to 292 KB, and the sweep then freed 6.7 GB. The
+  sweep removes nothing while cargo builds into `debug` or `release`:
+  it takes cargo's lock files there and holds them while it removes. On
+  2026-12-19, before it did, a sweep ran during another session's clippy
+  run. It measured each package against the folders that build had just
+  written, so a folder the build was still using but hadn't written again
+  looked superseded. Stop a long build when the disk runs low, by
+  its process group. A
+  watchdog must watch the build's own process: `setsid CMD &` forks
+  when the shell's child leads its process group, so `$!` is a process
+  that has already exited, and a `kill -0 $!` loop ends at once while
+  the build goes on (it did).
+- **`du` and `sweep-target` say more than a delete frees here**
+  (2026-12-17). `/` is btrfs mounted `compress=zstd:1`, and both count
+  files at their size before compression: `sweep-target --remove`
+  reported 1.1 GB removed, and `df` rose by 0.2 GB. A build unit that
+  shares its blocks with a copy frees nothing until every copy goes, and
+  the session's upgrade installs each program as a reflink of the build
+  (`FICLONE`, `crates/session/src/upgrade.rs`). `compsize` would say
+  what a folder takes on disk, but it needs root here. Measure room with
+  `df`, before and after.
+- **The pre-push checks can't run here as they are** (2026-12-11, to
+  fix): `tools/hooks/prepush-checks` builds the pushed commit in release
+  in a checkout of its own (`/var/tmp/olo-prepush/tree`, with its own
+  `target`: about 10 GB more, which this disk doesn't have), and
+  `tools/dev/ui-lint` keeps its sessions and scratch in `/var/tmp`
+  (`BASE`, `uilt-`, `olo-live-lint-`), which Olo Agent Armada's rules
+  keep an agent out of. The rebase onto upstream was pushed with
+  `OLO_SKIP_UI_LINT=1`, after the changed packages' tests and the
+  headless layout lint in English and German. The fix: reuse the
+  checkout's own release build where the pushed commit is HEAD, and take
+  the folders from `TSESSION_DIR` as tsession does.
+- **The pre-commit lint here builds in a checkout of its own, and keeps
+  11 GB there** (2026-12-12) whenever the working tree holds more of
+  what the lint builds than is staged (an uncommitted change to
+  `.cargo/config.toml` did, until mold's compressed debug sections
+  became the `compress-debug-sections` branch). `tools/hooks/pre-commit`
+  then lints in `/var/tmp/olo-precommit/tree`
+  and keeps its build there between commits: 11 GB, which took this
+  disk from 13.7 GB free to 5 GB. Remove that folder after a commit
+  that ran the lint (nothing else uses it). With `OLO_SKIP_UI_LINT=1`
+  the lint doesn't run, so say why in the commit. Its formatting step
+  also reformats code it wasn't given: committing on Ben's main, it
+  rewrote unrelated blocks of `input_handler.rs` and left
+  `touch_input_tests.rs`, `singleton.rs` and `backlight.rs` changed in
+  the tree. Read the commit's diff before a pull request.
+- **`pkill -x NAME` reaches the person's own programs too.** It stops
+  every process of that name in the account, not only a test desktop's.
+  Stopping a test desktop's Preferences with `pkill -x olo-preferences`
+  closed two Preferences windows on Floris's desktop (2026-12-17). Stop
+  a test desktop's program by its PID instead: `pgrep -x NAME`, then
+  keep the ones whose `WAYLAND_DISPLAY` in `/proc/PID/environ` is the
+  test desktop's, or end the whole test desktop with `tsession stop`.
+- **Leave `extensions.worktreeConfig` on while a worktree has a
+  `config.worktree`.** `git sparse-checkout` in a worktree turns the
+  setting on and keeps that worktree's sparse rules in
+  `.git/worktrees/NAME/config.worktree`. On 2026-12-19 an agent turned
+  it off after removing its own sparse worktree, which hid another
+  session's sparse rules from git. It was back on within minutes, before
+  a checkout there could fill in the 3187 paths those rules leave out.
+  Look first: `ls .git/worktrees/*/config.worktree`.
 
 ## An ASUS ProArt PX13 under CachyOS (2026-12-11)
 

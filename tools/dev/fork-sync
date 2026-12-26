@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Floris's fork: upstream's main, the pull request branches offered to it,
+# and what only the fork has (the `fork-only` branch), mixed on `local`,
+# which this computer builds and runs. docs/FORK.md says how they fit.
+#
+#   tools/dev/fork-sync             fetch, then make `local` again
+#   tools/dev/fork-sync --list      the branches mixed into `local`
+#   tools/dev/fork-sync --packages  `-p` for each package whose programs
+#                                   the session has installed, to build
+#                                   them in release: cargo build
+#                                   --release $(tools/dev/fork-sync --packages)
+#
+# --packages also names, on stderr, each package that builds olo-*
+# programs the session has none of, such as an app upstream has just
+# added. A build of only the installed packages would leave it out.
+# A sync names them too, when it has made `local` again.
+#
+# The branches (none of them `main` or `fork-only`) are kept in this
+# checkout's git config, never in the repository:
+#
+#   git config --add olo.mix BRANCH      mix a new pull request's branch in
+#   git config --unset olo.mix BRANCH    stop mixing it in
+#
+# So are the packages Floris has chosen to go without. fork-sync stops
+# naming those:
+#
+#   git config --add olo.skip PACKAGE    go without a package's programs
+#   git config --unset olo.skip PACKAGE  have it named again
+#
+# What it does, stopping at the first thing it can't do alone:
+#   1. Fetches `origin` (upstream) and `fork`.
+#   2. Says which branches upstream has merged (they can come off the
+#      list) and which no longer merge into upstream's main cleanly.
+#      Those branches stay as they are, and their conflicts are resolved
+#      in `local` (docs/FORK.md says why).
+#   3. Rebases `fork-only` onto `origin/main`. A conflict stops it there,
+#      as `git rebase` leaves it; `git rebase --continue`, then run it
+#      again.
+#   4. Makes `local` again: `origin/main`, each branch of the list merged
+#      in, then `fork-only`, then the journal's index written again when
+#      the merges left it out of order. Git rerere resolves a conflict it
+#      saw at an earlier sync the same way again, and the sync names those
+#      merges at the end, so their tests can be run after the build. A
+#      conflict rerere hasn't seen stops the sync, and docs/FORK.md says
+#      how to go on.
+# It builds nothing and pushes nothing: docs/FORK.md, "Keeping up with
+# upstream", says what comes after.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+mapfile -t MIX < <(git config --get-all olo.mix || true)
+
+# The packages that build a program the session has installed, as `-p`
+# flags on stdout. The session installs every olo-* program a build
+# holds (crates/session/src/upgrade.rs, `candidates`), so a new program
+# in one of these packages arrives on its own. A new package doesn't, so
+# stderr names each package that builds olo-* programs the session has
+# none of, unless `olo.skip` lists it. A program that needs a feature
+# isn't counted, because a release build leaves it out too.
+packages() {
+    local bin
+    bin=$(dirname "$(command -v olo-session || echo "$HOME/.local/bin/olo-session")")
+    mapfile -t SKIP < <(git config --get-all olo.skip || true)
+    cargo metadata --no-deps --format-version 1 | /usr/bin/python3 -Ic '
+import json, os, sys
+have = {n for n in os.listdir(sys.argv[1]) if n.startswith("olo-")}
+skip = set(sys.argv[2:])
+build, missing = [], []
+for p in json.load(sys.stdin)["packages"]:
+    bins = [t for t in p["targets"] if "bin" in t["kind"]]
+    if any(t["name"] in have for t in bins):
+        build.append(p["name"])
+        continue
+    programs = sorted(t["name"] for t in bins if t["name"].startswith("olo-") and not t.get("required-features"))
+    if programs and p["name"] not in skip:
+        folder = os.path.relpath(os.path.dirname(p["manifest_path"]))
+        missing.append((p["name"], folder, " ".join(programs), p.get("description") or ""))
+print(" ".join("-p " + p for p in sorted(build)))
+if missing:
+    say = ["fork-sync: the session has no program from these packages, so --packages leaves them out:"]
+    for name, folder, programs, about in sorted(missing):
+        say.append(f"  {name} ({folder}): {programs}")
+        if about:
+            say.append(f"      {about}")
+    say.append("  To install one, add -p PACKAGE to the release build once. Deskbar then offers it with the")
+    say.append("  rest, and --packages names it from then on. To go without one: git config --add olo.skip PACKAGE")
+    print("\n".join(say), file=sys.stderr)' "$bin" "${SKIP[@]}"
+}
+
+case ${1:-} in
+--list)
+    printf '%s\n' "${MIX[@]}" fork-only
+    exit 0
+    ;;
+--packages)
+    packages
+    exit 0
+    ;;
+"") ;;
+*)
+    echo "fork-sync: unknown argument ${1}; see the top of $0" >&2
+    exit 2
+    ;;
+esac
+if ! git rev-parse -q --verify refs/heads/fork-only > /dev/null; then
+    echo "fork-sync: there is no fork-only branch here (git branch fork-only fork/fork-only)" >&2
+    exit 1
+fi
+if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+    echo "fork-sync: the working tree has changes; commit or stash them first" >&2
+    git status --short --untracked-files=no >&2
+    exit 1
+fi
+
+git fetch --quiet origin
+git fetch --quiet fork
+
+for b in "${MIX[@]}"; do
+    if git merge-base --is-ancestor "$b" origin/main; then
+        echo "fork-sync: upstream has merged $b (git config --unset olo.mix $b)"
+    elif ! git merge-tree --write-tree origin/main "$b" >/dev/null 2>&1; then
+        echo "fork-sync: $b no longer merges into origin/main cleanly; its merge into local resolves that, and the branch stays as it is"
+    fi
+done
+
+git checkout --quiet fork-only
+git rebase origin/main
+
+git checkout --quiet -B local origin/main
+REPLAYED=()
+for b in "${MIX[@]}" fork-only; do
+    git merge-base --is-ancestor "$b" origin/main && continue
+    if ! git merge --quiet --no-ff --no-verify --no-edit -m "Merge $b into local" "$b"; then
+        # (rerere.autoupdate stages a conflict resolved before; git merge
+        # still stops for it.)
+        if [[ -n $(git diff --name-only --diff-filter=U) ]]; then
+            echo "fork-sync: merging $b conflicts. Resolve it and commit it with git commit --no-verify (git rerere keeps the resolution), then run this again: bash <(git show fork-only:tools/dev/fork-sync)" >&2
+            echo "fork-sync: until fork-only is merged, the tree's hooks are upstream's (a plain commit formats whole files and starts the layout lint), and tools/dev/fork-sync isn't there" >&2
+            exit 1
+        fi
+        git commit --quiet --no-verify --no-edit
+        REPLAYED+=("$b")
+    fi
+done
+if ! /usr/bin/python3 tools/journal.py check >/dev/null 2>&1; then
+    /usr/bin/python3 tools/journal.py redo >/dev/null
+    git add docs/journal/README.md
+    git commit --quiet --no-verify -m "Journal: the index written again after the merges"
+fi
+echo "fork-sync: local is origin/main with ${MIX[*]} and fork-only; build it, then push"
+if ((${#REPLAYED[@]})); then
+    echo "fork-sync: git rerere resolved the merges of ${REPLAYED[*]} as at an earlier sync; run those branches' tests after the build"
+fi
+packages > /dev/null || true

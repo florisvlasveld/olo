@@ -10369,6 +10369,9 @@ Liste
 List View
 Présentation en liste
 
+List running apps
+Afficher les apps ouvertes
+
 List:
 Liste :
 

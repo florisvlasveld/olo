@@ -1,8 +1,13 @@
 #!/bin/bash
 # Before each commit (installed by tools/hooks/install, from tools/setup.sh):
-#  1. Rust staged is formatted (rustfmt, each file by the rustfmt.toml
-#     nearest it: Olo's wide style, upstream's in smithay/) and
-#     staged again, so the repo stays formatted without anyone asking.
+#  1. The lines of Rust staged are formatted (rustfmt, each file by the
+#     rustfmt.toml nearest it: Olo's wide style, upstream's in smithay/)
+#     and staged again, so the repo stays formatted without anyone
+#     asking. Only the lines the commit adds or changes (`--file-lines`),
+#     never a module the file names (`skip_children`): on a fork, lines
+#     of upstream's that rustfmt would write otherwise stay as upstream
+#     has them, and the fork's diff against it holds only its own. A
+#     merge commit isn't formatted at all.
 #  2. When something the lint builds is staged (Preferences, DiskBackup,
 #     the kits and what they're built on), the layout lint runs
 #     headless (`cargo ui-lint`: every Preferences panel and the kit's
@@ -18,14 +23,81 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 mapfile -t rust < <(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' | grep -v '^vendor/' || true)
+# (A merge commit is left as git made it: its lines were written on the
+# branches it joins. Formatting them at a merge of upstream's main into
+# the fork, 2026-12-13, changed 51 of upstream's files, and rustfmt's
+# `--file-lines` took a closing brace out of
+# crates/kit-base/src/instance.rs.)
+if git rev-parse -q --verify MERGE_HEAD > /dev/null; then
+    rust=()
+fi
 if [ ${#rust[@]} -gt 0 ]; then
-    # (Partly staged files are formatted whole: say so rather than mix
-    # unstaged work into the commit.)
+    # (A partly staged file: its lines are the index's, the file the
+    # working tree's. Said, rather than mix unstaged work into the
+    # commit.)
     partial=$(git diff --name-only -- "${rust[@]}" || true)
     # (Each file's edition from the rustfmt.toml nearest it, as `cargo
     # fmt` takes it from its crate: Blade's are 2021.)
     unformatted=$(sha256sum -- "${rust[@]}")
-    rustfmt "${rust[@]}"
+    # (Each file's lines added or changed, from the index's hunks against
+    # HEAD, as rustfmt's `--file-lines` takes them; a new file is all
+    # added. Comments and blank lines left out: given a line of a doc
+    # comment alone, rustfmt took its indent away, 2026-12-11.)
+    lines=$(git diff --cached -U0 --no-color --diff-filter=ACMR -- "${rust[@]}" | awk '
+        function flush() {
+            if (rf != "") printf "%s{\"file\":\"%s\",\"range\":[%d,%d]}", (out++ ? "," : ""), rf, rs, re
+            rf = ""
+        }
+        /^\+\+\+ b\// { flush(); file = substr($0, 7); next }
+        /^@@/ { flush(); split($3, p, ","); line = substr(p[1], 2); next }
+        /^\+/ {
+            if (substr($0, 2) ~ /^[ \t]*(\/\/|$)/) flush()
+            else if (rf == file && re == line - 1) re = line
+            else { flush(); rf = file; rs = line; re = line }
+            line++
+        }
+        END { flush() }')
+    if [ -n "$lines" ]; then
+        # (rustfmt's `--file-lines` can break what it formats and still
+        # exit 0. Given one line of an `if`/`else` that was a closure's
+        # body, it joined the closure's first two lines and took out its
+        # closing brace (2026-12-23, crates/app_server/src/shell/snap.rs),
+        # and the commit reached a pull request unbuildable. So each file
+        # that parsed before must still parse after, with its braces,
+        # brackets and parentheses balanced as before. A file that fails
+        # is put back as it was and the commit is refused.)
+        kept=$(mktemp -d "${TMPDIR:-/var/tmp}/olo-precommit-XXXXXX")
+        parses() {
+            local err
+            err=$(rustfmt --unstable-features --config skip_children=true --check -- "$1" 2>&1 > /dev/null || true)
+            ! grep -q '^error' <<< "$err"
+        }
+        balance() {
+            local f=$1
+            echo "$(($(tr -cd '{' < "$f" | wc -c) - $(tr -cd '}' < "$f" | wc -c))) $(($(tr -cd '[' < "$f" | wc -c) - $(tr -cd ']' < "$f" | wc -c))) $(($(tr -cd '(' < "$f" | wc -c) - $(tr -cd ')' < "$f" | wc -c)))"
+        }
+        checked=()
+        for f in "${rust[@]}"; do
+            if parses "$f"; then
+                mkdir -p "$kept/$(dirname -- "$f")"
+                cp -p -- "$f" "$kept/$f"
+                checked+=("$f")
+            fi
+        done
+        rustfmt --unstable-features --config skip_children=true --file-lines "[$lines]" "${rust[@]}"
+        broken=()
+        for f in "${checked[@]}"; do
+            if [ "$(balance "$f")" != "$(balance "$kept/$f")" ] || ! parses "$f"; then
+                cp -p -- "$kept/$f" "$f"
+                broken+=("$f")
+            fi
+        done
+        rm -rf -- "$kept"
+        if [ ${#broken[@]} -gt 0 ]; then
+            echo "pre-commit: rustfmt broke ${broken[*]} as it formatted the lines this commit changes (it no longer parsed, or lost a brace), so the file is back as it was. Format those lines by hand (rustfmt --check FILE shows what it wants), then commit with --no-verify." >&2
+            exit 1
+        fi
+    fi
     if [ -n "$partial" ]; then
         echo "pre-commit: formatted, but these have unstaged changes too; check and stage them: $partial" >&2
         exit 1
