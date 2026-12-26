@@ -195,6 +195,30 @@ impl Chord {
         s
     }
 
+    /// As `profile` writes it: as its platform does ([`Chord::label`]),
+    /// with the Hyper key's modifiers as ✦ when it has one: "✦H", "✦⇧H"
+    /// with Shift not among them; "✦+H", "✦+Shift+H" on Windows and BeOS.
+    pub fn label_in(&self, profile: &KeyboardProfile) -> String {
+        let hyper = profile.hyper;
+        if !hyper.covers(self) {
+            return self.label(profile.platform);
+        }
+        let shift = self.shift && !hyper.shift;
+        if profile.platform != Platform::Mac {
+            return format!("{HYPER_MARK}+{}{}", if shift { "Shift+" } else { "" }, key_word(self.key));
+        }
+        let mut s = String::from(HYPER_MARK);
+        if shift {
+            s.push('⇧');
+        }
+        let key = KEYS.iter().find(|(k, ..)| *k == self.key).map_or("?", |(_, _, sym)| sym);
+        if key.chars().count() > 1 {
+            s.push(' ');
+        }
+        s.push_str(key);
+        s
+    }
+
     /// As on a Mac menu: "⌃⌥⇧⌘←".
     pub fn symbols(&self) -> String {
         let (typed, shift) = letters::current().label(*self);
@@ -290,6 +314,20 @@ impl Keys {
     /// more room than between the two parts of one).
     pub fn labels(keys: &[Keys], platform: Platform) -> String {
         keys.iter().map(|k| k.label(platform)).collect::<Vec<_>>().join(",   ")
+    }
+
+    /// As `profile` writes it, the Hyper key's modifiers as ✦
+    /// ([`Chord::label_in`]): "✦Z  V".
+    pub fn label_in(&self, profile: &KeyboardProfile) -> String {
+        match self.then {
+            Some(then) => format!("{}  {}", self.first.label_in(profile), then.label_in(profile)),
+            None => self.first.label_in(profile),
+        }
+    }
+
+    /// Several keys for one thing as `profile` writes them ([`Keys::labels`]).
+    pub fn labels_in(keys: &[Keys], profile: &KeyboardProfile) -> String {
+        keys.iter().map(|k| k.label_in(profile)).collect::<Vec<_>>().join(",   ")
     }
 
     /// Two shortcuts can't both have these: they're the same keys, or
@@ -993,6 +1031,138 @@ impl CommandKey {
     }
 }
 
+/// The key that is the Hyper key ([`Hyper`]), by the part it plays once a
+/// PC keyboard's Alt and Windows keys have changed places
+/// (`KeyboardSettings::swap_alt_super`): `RightSuper` is a Mac keyboard's
+/// right ⌘ and a PC keyboard's right Windows key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HyperKey {
+    #[default]
+    Off,
+    CapsLock,
+    RightSuper,
+    RightAlt,
+    RightCtrl,
+    Menu,
+}
+
+impl HyperKey {
+    pub const ALL: [HyperKey; 6] = [HyperKey::Off, HyperKey::CapsLock, HyperKey::RightSuper, HyperKey::RightAlt, HyperKey::RightCtrl, HyperKey::Menu];
+
+    /// Its evdev code; None for no Hyper key.
+    pub fn code(self) -> Option<u32> {
+        match self {
+            HyperKey::Off => None,
+            HyperKey::CapsLock => Some(58),
+            HyperKey::RightSuper => Some(126),
+            HyperKey::RightAlt => Some(100),
+            HyperKey::RightCtrl => Some(97),
+            HyperKey::Menu => Some(127),
+        }
+    }
+
+    /// Whether a tap of it alone can do something ([`HyperTap`]): Caps
+    /// Lock and the Menu key can, a modifier keeps no tap of its own.
+    pub fn tappable(self) -> bool {
+        matches!(self, HyperKey::CapsLock | HyperKey::Menu)
+    }
+
+    /// As Preferences offers it with `platform`'s keys. (Each said whole,
+    /// as the palette's tap is: a key's name put into a sentence stays
+    /// English in every language.)
+    pub fn title(self, platform: Platform) -> &'static str {
+        match (self, platform) {
+            (HyperKey::Off, _) => "None",
+            (HyperKey::CapsLock, _) => "Caps Lock",
+            (HyperKey::RightSuper, Platform::Mac) => "Right ⌘ Command",
+            (HyperKey::RightSuper, Platform::Windows) => "Right Windows key",
+            (HyperKey::RightSuper, Platform::Beos) => "Right Option (the Super key)",
+            (HyperKey::RightAlt, Platform::Mac) => "Right ⌥ Option",
+            (HyperKey::RightAlt, _) => "Right Alt",
+            (HyperKey::RightCtrl, Platform::Mac) => "Right ⌃ Control",
+            (HyperKey::RightCtrl, Platform::Windows) => "Right Ctrl",
+            (HyperKey::RightCtrl, Platform::Beos) => "Right Control",
+            (HyperKey::Menu, _) => "Menu key",
+        }
+    }
+}
+
+/// What a tap of the Hyper key alone types, when it is a key that can
+/// have one ([`HyperKey::tappable`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HyperTap {
+    /// Nothing, as a tap of Caps Lock does while it is a Control key.
+    #[default]
+    Nothing,
+    Escape,
+    /// The key's own: Caps Lock toggles Caps Lock.
+    Key,
+}
+
+impl HyperTap {
+    pub const ALL: [HyperTap; 3] = [HyperTap::Nothing, HyperTap::Escape, HyperTap::Key];
+
+    /// As Preferences offers it for `key`.
+    pub fn title(self, key: HyperKey) -> &'static str {
+        match self {
+            HyperTap::Nothing => "Does nothing",
+            HyperTap::Escape => "Escape",
+            HyperTap::Key if key == HyperKey::Menu => "Menu key",
+            HyperTap::Key => "Caps Lock",
+        }
+    }
+}
+
+/// The Hyper key (Preferences ▸ Keyboard ▸ Shortcuts): one key that, held,
+/// is ⌃⌥⌘ pressed together, or ⌃⌥⇧⌘ with `shift`, as Raycast's and
+/// Karabiner's are. Olo's tiling shortcuts come in pairs, ⌃⌥⌘ and the same
+/// key with ⇧ (focus a window, swap with it), so Shift is left out to begin
+/// with: ✦H focuses and ✦⇧H swaps. Shortcuts are kept as the keys
+/// themselves either way, so turning it off loses none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Hyper {
+    pub key: HyperKey,
+    /// Shift is one of its modifiers too.
+    pub shift: bool,
+    pub tap: HyperTap,
+}
+
+/// How a label writes the Hyper key's modifiers.
+pub const HYPER_MARK: &str = "✦";
+
+impl Hyper {
+    pub fn is_default(&self) -> bool {
+        *self == Hyper::default()
+    }
+
+    /// The key a tap of it alone types, if any.
+    pub fn tap_code(&self) -> Option<u32> {
+        if !self.key.tappable() {
+            return None;
+        }
+        match self.tap {
+            HyperTap::Nothing => None,
+            HyperTap::Escape => Some(1),
+            HyperTap::Key => self.key.code(),
+        }
+    }
+
+    /// The modifier keys it holds down, as evdev codes: the left Control,
+    /// Alt, Shift and Super, as [`Chord::physical`] presses them.
+    pub fn modifiers(&self) -> &'static [u32] {
+        if self.shift { &[29, 56, 42, 125] } else { &[29, 56, 125] }
+    }
+
+    /// Whether `chord` has every one of its modifiers, so a label writes
+    /// them as ✦.
+    pub fn covers(&self, chord: &Chord) -> bool {
+        self.key != HyperKey::Off && chord.ctrl && chord.alt && chord.cmd && (chord.shift || !self.shift)
+    }
+}
+
 /// A keyboard profile: how keys behave and what every shortcut is, as on
 /// one platform (Preferences ▸ Keyboard). Mac, Windows and BeOS come as
 /// they are on those; a profile changed by hand is "Mac (Customized)"
@@ -1013,6 +1183,10 @@ pub struct KeyboardProfile {
     /// [`SHORTCUTS`], and apps', in [`crate::app_keys::APP_KEYS`]); an empty
     /// list turns one off.
     pub shortcuts: ShortcutSettings,
+    /// The Hyper key, if any (written only when there is one, so settings
+    /// without one stay as they were).
+    #[serde(skip_serializing_if = "Hyper::is_default")]
+    pub hyper: Hyper,
 }
 
 impl Default for KeyboardProfile {
@@ -1029,7 +1203,12 @@ impl KeyboardProfile {
             Platform::Windows => (CommandKey::Control, false, true),
             Platform::Beos => (CommandKey::Alt, false, false),
         };
-        KeyboardProfile { name: platform.name().into(), platform, command_key, caps_lock_control, palette_on_tap, shortcuts: ShortcutSettings::new() }
+        KeyboardProfile { name: platform.name().into(), platform, command_key, caps_lock_control, palette_on_tap, shortcuts: ShortcutSettings::new(), hyper: Hyper::default() }
+    }
+
+    /// Caps Lock is another Ctrl now: chosen, and not the Hyper key.
+    pub fn caps_lock_is_control(&self) -> bool {
+        self.caps_lock_control && self.hyper.key != HyperKey::CapsLock
     }
 
     /// Its platform's, just as it comes (whatever its name).
@@ -2996,6 +3175,41 @@ mod tests {
         assert_eq!(c.label(Platform::Beos), "Ctrl+Opt+Shift+←");
         assert_eq!("Ctrl+Alt+Delete".parse::<Chord>().unwrap().label(Platform::Beos), "Ctrl+Alt+Del");
         assert_eq!("win+s".parse::<Chord>().unwrap().label(Platform::Windows), "Win+S");
+    }
+
+    /// With a Hyper key, labels write its modifiers as ✦, only where a
+    /// chord has all of them; settings keep it, and write nothing of it
+    /// without one, so a profile without a Hyper key reads and writes as
+    /// it did.
+    #[test]
+    fn hyper_key_labels_and_settings() {
+        let keys = |s: &str| s.parse::<Keys>().unwrap();
+        let mut p = KeyboardProfile::builtin(Platform::Mac);
+        let mac = |p: &KeyboardProfile| ["Ctrl+Alt+Cmd+H", "Ctrl+Alt+Shift+Cmd+H", "Ctrl+Alt+H", "Ctrl+Alt+Cmd+Z V"].map(|k| keys(k).label_in(p));
+        assert_eq!(mac(&p), ["⌃⌥⌘H", "⌃⌥⇧⌘H", "⌃⌥H", "⌃⌥⌘Z  V"]);
+        p.hyper.key = HyperKey::CapsLock;
+        assert_eq!(mac(&p), ["✦H", "✦⇧H", "⌃⌥H", "✦Z  V"]);
+        p.hyper.shift = true;
+        assert_eq!(mac(&p), ["⌃⌥⌘H", "✦H", "⌃⌥H", "⌃⌥⌘Z  V"]);
+        assert_eq!(keys("Ctrl+Alt+Shift+Cmd+Print").label_in(&p), "✦ Print Screen");
+        let mut w = KeyboardProfile::builtin(Platform::Windows);
+        w.hyper.key = HyperKey::Menu;
+        assert_eq!([keys("Ctrl+Alt+Cmd+H").label_in(&w), keys("Ctrl+Alt+Shift+Cmd+Left").label_in(&w)], ["✦+H", "✦+Shift+←"]);
+        assert_eq!(Keys::labels_in(&[keys("Ctrl+Alt+Cmd+H"), keys("Ctrl+H")], &w), "✦+H,   Ctrl+H");
+
+        // Kept in the settings, and absent from them when there is none.
+        let plain = serde_json::to_value(KeyboardProfile::builtin(Platform::Mac)).unwrap();
+        assert!(plain.get("hyper").is_none());
+        let mut set = KeyboardProfile::builtin(Platform::Mac);
+        set.hyper = Hyper { key: HyperKey::CapsLock, shift: false, tap: HyperTap::Escape };
+        let json = serde_json::to_value(&set).unwrap();
+        assert_eq!(json["hyper"], serde_json::json!({"key": "caps_lock", "shift": false, "tap": "escape"}));
+        assert_eq!(serde_json::from_value::<KeyboardProfile>(json).unwrap(), set);
+        assert!(!set.is_builtin() && !set.caps_lock_is_control());
+        // A profile from before the Hyper key reads with none.
+        assert_eq!(serde_json::from_value::<KeyboardProfile>(plain).unwrap().hyper, Hyper::default());
+        // A tap only for a key that can have one.
+        assert_eq!((set.hyper.tap_code(), Hyper { key: HyperKey::RightSuper, ..set.hyper }.tap_code()), (Some(1), None));
     }
 
     /// Keys of two parts: written with a space, labelled as each

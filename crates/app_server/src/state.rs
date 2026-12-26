@@ -363,6 +363,8 @@ pub struct AnvilState<BackendData: Backend + 'static> {
     pub suppressed_keys: Vec<Keysym>,
     /// ⌘ and friends (see `keymap`).
     pub keymap: crate::keymap::Keymap,
+    /// The Hyper key held, before the keymap (see `hyper`).
+    pub hyper: crate::hyper::Hyper,
     /// A tab's cut title, whole, under the pointer (`tabtip`).
     pub tab_tip: crate::tabtip::TabTip,
     /// A letter held in a text field, and its accents showing (`accents`).
@@ -2051,6 +2053,7 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
             ssd_drag_pending: None,
             suppressed_keys: Vec::new(),
             keymap: Default::default(),
+            hyper: Default::default(),
             tab_tip: Default::default(),
             accents: Default::default(),
             key_repeat: Default::default(),

@@ -235,6 +235,7 @@ const KNOWN_AS: &[(&str, &str, &str)] = &[
     ("keyboard", "Key Repeat", "key repeat typematic"),
     ("keyboard", "Keyboard layout", "keymap language input source qwerty dvorak"),
     ("keyboard", "Caps Lock is another Control key", "remap caps ctrl"),
+    ("keyboard", "Hyper key", "hyper raycast karabiner caps lock control option command all modifiers ✦"),
     ("keyboard", "Press Control twice for keyboard hints", "ctrl ctrl hints"),
     ("keyboard", "Profile", "mac windows beos shortcuts keys"),
     ("network", "Wi-Fi", "wifi wireless wlan internet"),
@@ -453,7 +454,7 @@ pub fn context() -> (Option<WindowInfo>, Vec<Item>) {
                 _ => "",
             }
         ));
-        item.keys = keys.first().map(|c| c.label(profile.platform));
+        item.keys = keys.first().map(|c| c.label_in(&profile));
         // On an older server keep focus commands available as before.
         // Swap Main needs a known target or it could change another display.
         let needs_window = info.acts_on_window() || (info.action == olo_protocol::Shortcut::SwapMain && output.is_none());

@@ -3138,6 +3138,9 @@ Accesso non riuscito
 Cap unwritten data in memory
 Limita i dati non ancora scritti in memoria
 
+Caps Lock
+Blocco maiuscole
+
 Caps Lock is another Control key
 Usa Blocco maiuscole come secondo tasto Control
 
@@ -5531,6 +5534,9 @@ Documentazione
 Documents
 Documenti
 
+Does nothing
+Non fa nulla
+
 Does “{}” show this number?
 Su “{}” compare questo numero?
 
@@ -6172,6 +6178,9 @@ Esc cancella la ricerca
 
 Esc closes
 Esc chiude
+
+Escape
+Esc
 
 Ethernet
 Ethernet
@@ -7853,6 +7862,9 @@ Umidità
 Humidity and pressure ({})
 Umidità e pressione ({})
 
+Hyper key:
+Tasto Hyper:
+
 I/O Pressure
 Pressione I/O
 
@@ -8705,6 +8717,9 @@ Mail uscirà appena il messaggio in invio sarà partito.
 Main display only
 Solo lo schermo principale
 
+Menu key
+Tasto Menu
+
 Mirror Preview
 Anteprima speculare
 
@@ -8900,6 +8915,30 @@ Premi Invio per modificare questi tasti. Riprendono la tastiera a un’app che l
 Reveal
 Mostra
 
+Right Alt
+Alt destro
+
+Right Control
+Controllo destro
+
+Right Ctrl
+Ctrl destro
+
+Right Option (the Super key)
+Opzione destro (tasto Super)
+
+Right Windows key
+Tasto Windows destro
+
+Right ⌃ Control
+⌃ Controllo destro
+
+Right ⌘ Command
+⌘ Comando destro
+
+Right ⌥ Option
+⌥ Opzione destro
+
 Rotate automatically in tablet mode
 Ruota automaticamente in modalità tablet
 
@@ -8954,8 +8993,17 @@ Avvia registrazione
 Take Photo
 Scatta foto
 
+Tapped alone:
+Premuto da solo:
+
 That camera isn’t connected.
 Quella fotocamera non è collegata.
+
+The Hyper key (✦) includes Shift
+Il tasto Hyper (✦) include Maiusc
+
+The Hyper key (✦) includes ⇧ Shift
+Il tasto Hyper (✦) include ⇧ Maiusc
 
 The Vault service and its passwords and keys stay on this host.
 Il servizio della cassaforte, le password e le chiavi restano su questo host.

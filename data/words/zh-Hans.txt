@@ -3121,6 +3121,9 @@ Can’t sign in
 Cap unwritten data in memory
 限制内存中未写入的数据
 
+Caps Lock
+Caps Lock
+
 Caps Lock is another Control key
 将 Caps Lock 用作额外的 Control 键
 
@@ -5494,6 +5497,9 @@ Documentation
 Documents
 文档
 
+Does nothing
+无操作
+
 Does “{}” show this number?
 “{}”上显示的是这个号码吗？
 
@@ -6135,6 +6141,9 @@ Esc clears the search
 
 Esc closes
 按 Esc 关闭
+
+Escape
+Escape
 
 Ethernet
 Ethernet
@@ -7807,6 +7816,9 @@ Humidity
 Humidity and pressure ({})
 湿度与气压（{}）
 
+Hyper key:
+Hyper 键：
+
 I/O Pressure
 I/O 压力
 
@@ -8653,6 +8665,9 @@ Mail quits once the message being sent has gone.
 Main display only
 仅主显示器
 
+Menu key
+菜单键
+
 Mirror Preview
 镜像预览
 
@@ -8848,6 +8863,30 @@ Return edits these keys. They take the keyboard back from an app that captured i
 Reveal
 显示
 
+Right Alt
+右 Alt
+
+Right Control
+右 Control
+
+Right Ctrl
+右 Ctrl
+
+Right Option (the Super key)
+右 Option（Super 键）
+
+Right Windows key
+右 Windows 键
+
+Right ⌃ Control
+右 ⌃ Control
+
+Right ⌘ Command
+右 ⌘ Command
+
+Right ⌥ Option
+右 ⌥ Option
+
 Rotate automatically in tablet mode
 在平板模式下自动旋转
 
@@ -8899,8 +8938,17 @@ Start Recording
 Take Photo
 拍照
 
+Tapped alone:
+单按时：
+
 That camera isn’t connected.
 那台相机没有连接。
+
+The Hyper key (✦) includes Shift
+Hyper 键（✦）包含 Shift
+
+The Hyper key (✦) includes ⇧ Shift
+Hyper 键（✦）包含 ⇧ Shift
 
 The Vault service and its passwords and keys stay on this host.
 保险库服务及其中的密码和密钥将保留在此主机上。

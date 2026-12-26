@@ -258,7 +258,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         if modifier || !olo_protocol::Chord::known_key(key) || !(modified || crate::showing::shown_alone(key)) {
             return;
         }
-        let label = chord.label(self.settings.keyboard.profile.platform);
+        let label = chord.label_in(&self.settings.keyboard.profile);
         let at = self.pointer.current_location();
         if let Some(o) = self.space.output_under(at).next().or_else(|| self.space.outputs().next()).cloned() {
             crate::showing::chord(&o, label);
@@ -278,9 +278,25 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         captured
     }
 
-    /// A key from a device (or a test): map it (⌘, Caps Lock, …), act on
-    /// app_server's own chords and send the rest to the focused client.
+    /// A key from a device (or a test, or `PressKeys`): through the Hyper
+    /// key first (`hyper`), whose keys then go where a keyboard's go
+    /// (`typed_key`).
     fn physical_key(&mut self, key: u32, pressed: bool, time: InputTime) -> KeyAction {
+        let setting = self.settings.keyboard.profile.hyper;
+        let mut action = KeyAction::None;
+        for (k, p) in self.hyper.feed(key, pressed, std::time::Instant::now(), &setting) {
+            match self.typed_key(k, p, time) {
+                KeyAction::None => {}
+                a => action = a,
+            }
+        }
+        action
+    }
+
+    /// A key as the keyboard gives it, after the Hyper key: map it (⌘,
+    /// Caps Lock, …), act on app_server's own chords and send the rest to
+    /// the focused client.
+    fn typed_key(&mut self, key: u32, pressed: bool, time: InputTime) -> KeyAction {
         self.keymap_for_key();
         // (Before anything looks for the key among the shortcuts, which are
         // on other keys in another layout.)
@@ -2805,6 +2821,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// a taken chord's release, Twitcher) goes where `physical_key` sends
     /// it; the keys themselves the seat lets go of.
     pub(crate) fn release_every_key(&mut self) {
+        self.hyper.reset();
         for out in self.keymap.reset() {
             match out {
                 crate::keymap::Out::Action(a) if !self.lock.locked() => self.keymap_action(a),

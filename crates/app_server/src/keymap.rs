@@ -221,7 +221,8 @@ impl From<&olo_protocol::KeyboardSettings> for Options {
     fn from(k: &olo_protocol::KeyboardSettings) -> Self {
         Options {
             command: k.profile.command_key,
-            caps_lock_control: k.profile.caps_lock_control,
+            // (Not while Caps Lock is the Hyper key: `hyper`.)
+            caps_lock_control: k.profile.caps_lock_is_control(),
             frame_tabs: false,
             palette_on_tap: k.profile.palette_on_tap,
             hints: k.hints,

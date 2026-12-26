@@ -17,7 +17,10 @@ use olo_kit::{
     Child, Cx, ParentElement as _, SharedString, Styled as _, div, metrics as m, px,
     widgets::{Button, MenuField, Slider, TabView, TextControl, TextField},
 };
-use olo_protocol::{Client, CommandKey, Event, EventKind, KeyboardLayouts, KeyboardProfile, KeyboardSettings, OutputInfo, Platform, PowerStatus, Reply, Request, Settings};
+use olo_protocol::{
+    Client, CommandKey, Event, EventKind, KeyboardLayouts, KeyboardProfile, KeyboardSettings, OutputInfo, Platform, PowerStatus, Reply, Request, Settings,
+    shortcuts::{HyperKey, HyperTap},
+};
 
 use crate::{Msg, PanelView, form::Ui, panel, server::Server};
 
@@ -479,12 +482,19 @@ fn power_button(ui: &mut Ui) {
 /// The profile, at the top of Shortcuts: which (Save As… keeps it under
 /// a name of its own), its command key and its keys' ways. `saving` is
 /// the name being typed for Save As, while it is.
+/// The box's title row is as tall as its Reset link, 4 points shorter
+/// than a row of controls, so its first row would sit 2 points nearer to
+/// it than the rows below are to each other. With the Hyper key's rows
+/// the box has four rows on one pitch, and the layout review asks for
+/// even spacing.
+const FIRST_ROW_DROP: f32 = 2.0;
+
 pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
     let k = ui.s.keyboard.clone();
     // (Its fields on one edge after the longest label as shown: a fixed
     // divider let a longer label, another language's, push its own field
     // out of line: Opus's look, 2026-11-20.)
-    let divider = crate::form::divider_for(&["Profile:", "Command key:", "Name:"]).max(DIVIDER);
+    let divider = crate::form::divider_for(&["Profile:", "Command key:", "Hyper key:", "Tapped alone:", "Name:"]).max(DIVIDER);
     let width = crate::windows::page_width(ui.width());
     let saved = !Platform::ALL.iter().any(|p| p.name() == k.profile.name);
     match saving {
@@ -526,6 +536,7 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
                     .flex()
                     .flex_row()
                     .gap(px(m::SPACING))
+                    .mt(px(FIRST_ROW_DROP))
                     // (What's left for the menu, a long name cut
                     // short: a profile saved with one, or a language
                     // whose buttons are longer, never pushes the
@@ -570,6 +581,7 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
                     .flex()
                     .flex_row()
                     .gap(px(m::SPACING))
+                    .mt(px(FIRST_ROW_DROP))
                     .child(div().flex_1().child(TextControl::new(ui.cx, field).label("Name:").divider(divider)))
                     .child(Button::new("Save").default(true).enabled(ok).on_click(save))
                     .child(Button::new("Cancel").on_click(cancel)),
@@ -591,11 +603,16 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
             }
         },
     );
-    ui.check("Caps Lock is another Control key", k.profile.caps_lock_control, |s, v| {
-        if s.keyboard.profile.caps_lock_control != v {
-            s.keyboard.profile.caps_lock_control = v;
-            s.keyboard.profile_changed();
-        }
+    hyper_key(ui, &k.profile, divider, width);
+    // (Unticked and dimmed while Caps Lock is the Hyper key, as it isn't
+    // a Control key then; its own value is kept for when it is again.)
+    ui.enabled_if(k.profile.hyper.key != HyperKey::CapsLock, |ui| {
+        ui.check("Caps Lock is another Control key", k.profile.caps_lock_is_control(), |s, v| {
+            if s.keyboard.profile.caps_lock_control != v {
+                s.keyboard.profile.caps_lock_control = v;
+                s.keyboard.profile_changed();
+            }
+        });
     });
     // (Each said whole: a key's name put into a sentence stayed
     // English in every language, and in none does it take the case
@@ -606,6 +623,54 @@ pub fn profile(ui: &mut Ui, saving: Option<&Child<TextField>>) {
             s.keyboard.profile.palette_on_tap = v;
             s.keyboard.profile_changed();
         }
+    });
+}
+
+/// The Hyper key, in the profile's box: which key (app_server's `hyper`),
+/// what a tap of it alone types, and whether Shift is one of its
+/// modifiers. What doesn't apply is dimmed, not hidden, so nothing below
+/// moves: a modifier key keeps no tap of its own.
+fn hyper_key(ui: &mut Ui, profile: &KeyboardProfile, divider: f32, width: f32) {
+    let (platform, hyper) = (profile.platform, profile.hyper);
+    let keys: Vec<SharedString> = HyperKey::ALL.iter().map(|h| SharedString::from(h.title(platform))).collect();
+    let at = HyperKey::ALL.iter().position(|h| *h == hyper.key).unwrap_or(0);
+    ui.menu(
+        "hyper-key",
+        keys,
+        at,
+        |f| f.label("Hyper key:").divider(divider).width(width),
+        |s, i| {
+            if s.keyboard.profile.hyper.key != HyperKey::ALL[i] {
+                s.keyboard.profile.hyper.key = HyperKey::ALL[i];
+                s.keyboard.profile_changed();
+            }
+        },
+    );
+    let taps: Vec<SharedString> = HyperTap::ALL.iter().map(|t| SharedString::from(t.title(hyper.key))).collect();
+    // (What a tap does now: nothing, for a key that can't have one.)
+    let tap = if hyper.key.tappable() { HyperTap::ALL.iter().position(|t| *t == hyper.tap).unwrap_or(0) } else { 0 };
+    ui.enabled_if(hyper.key.tappable(), |ui| {
+        ui.menu(
+            "hyper-tap",
+            taps,
+            tap,
+            |f| f.label("Tapped alone:").divider(divider).width(width),
+            |s, i| {
+                if s.keyboard.profile.hyper.tap != HyperTap::ALL[i] {
+                    s.keyboard.profile.hyper.tap = HyperTap::ALL[i];
+                    s.keyboard.profile_changed();
+                }
+            },
+        );
+    });
+    let shift = if platform == Platform::Mac { "The Hyper key (✦) includes ⇧ Shift" } else { "The Hyper key (✦) includes Shift" };
+    ui.enabled_if(hyper.key != HyperKey::Off, |ui| {
+        ui.check(shift, hyper.shift, |s, v| {
+            if s.keyboard.profile.hyper.shift != v {
+                s.keyboard.profile.hyper.shift = v;
+                s.keyboard.profile_changed();
+            }
+        });
     });
 }
 

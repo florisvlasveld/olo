@@ -117,7 +117,7 @@ pub fn groups(profile: &KeyboardProfile, menus: Option<&commands::Menus>, front:
     let active: Vec<_> = active.iter().filter_map(|(title, key)| Some((title, key.parse::<olo_protocol::Keys>().ok()?))).collect();
     let free = |k: &olo_protocol::Keys| !active.iter().any(|(_, key)| key.clashes(k));
     if !active.is_empty() {
-        let rows = active.iter().map(|(title, keys)| Row::new((*title).clone(), keys.label(profile.platform))).collect();
+        let rows = active.iter().map(|(title, keys)| Row::new((*title).clone(), keys.label_in(profile))).collect();
         out.push(Group { title: tr("Commands").to_owned(), rows });
     }
     if menus.is_none() && front.is_some_and(|a| olo_protocol::app_keys::CHROMIUM_APPS.contains(&a)) {
@@ -128,7 +128,7 @@ pub fn groups(profile: &KeyboardProfile, menus: Option<&commands::Menus>, front:
                     let e = shortcuts::entry(id)?;
                     let mut keys = shortcuts::working_keys(id, profile);
                     keys.retain(free);
-                    (!keys.is_empty()).then(|| Row::new(tr(e.title), olo_protocol::Keys::labels(&keys, profile.platform)))
+                    (!keys.is_empty()).then(|| Row::new(tr(e.title), olo_protocol::Keys::labels_in(&keys, profile)))
                 })
                 .collect();
             if !rows.is_empty() {
@@ -161,7 +161,7 @@ pub fn groups(profile: &KeyboardProfile, menus: Option<&commands::Menus>, front:
                 let mut keys = shortcuts::working_keys(i.id, profile);
                 // (Release's work whatever command has them.)
                 keys.retain(|k| i.id == shortcuts::RELEASE || free(k));
-                (!keys.is_empty()).then(|| Row::new(tr(i.title), olo_protocol::Keys::labels(&keys, profile.platform)))
+                (!keys.is_empty()).then(|| Row::new(tr(i.title), olo_protocol::Keys::labels_in(&keys, profile)))
             })
             .chain(fixed)
             .collect();

@@ -3138,6 +3138,9 @@ Can’t sign in
 Cap unwritten data in memory
 मेमोरी में बिना लिखे डेटा की सीमा तय करें
 
+Caps Lock
+Caps Lock
+
 Caps Lock is another Control key
 Caps Lock को दूसरी Control कुंजी बनाएँ
 
@@ -5531,6 +5534,9 @@ Documentation
 Documents
 दस्तावेज़
 
+Does nothing
+कुछ नहीं करती
+
 Does “{}” show this number?
 क्या “{}” पर यह संख्या दिख रही है?
 
@@ -6172,6 +6178,9 @@ Esc से खोज साफ़ करें
 
 Esc closes
 Esc बंद करता है
+
+Escape
+Escape
 
 Ethernet
 Ethernet
@@ -7853,6 +7862,9 @@ Humidity
 Humidity and pressure ({})
 नमी और दबाव ({})
 
+Hyper key:
+Hyper कुंजी:
+
 I/O Pressure
 I/O दबाव
 
@@ -8705,6 +8717,9 @@ Mail quits once the message being sent has gone.
 Main display only
 केवल मुख्य डिस्प्ले
 
+Menu key
+Menu कुंजी
+
 Mirror Preview
 प्रीव्यू उल्टा दिखाएँ
 
@@ -8900,6 +8915,30 @@ Enter से ये कुंजियाँ बदलें। ये ऐप �
 Reveal
 दिखाएँ
 
+Right Alt
+दायीं Alt
+
+Right Control
+दायीं Control
+
+Right Ctrl
+दायीं Ctrl
+
+Right Option (the Super key)
+दायीं Option (Super कुंजी)
+
+Right Windows key
+दायीं Windows कुंजी
+
+Right ⌃ Control
+दायीं ⌃ Control
+
+Right ⌘ Command
+दायीं ⌘ Command
+
+Right ⌥ Option
+दायीं ⌥ Option
+
 Rotate automatically in tablet mode
 टैबलेट मोड में अपने-आप घुमाएँ
 
@@ -8954,8 +8993,17 @@ Start Recording
 Take Photo
 फ़ोटो लें
 
+Tapped alone:
+सिर्फ़ दबाने पर:
+
 That camera isn’t connected.
 वह कैमरा जुड़ा नहीं है।
+
+The Hyper key (✦) includes Shift
+Hyper कुंजी (✦) में Shift भी शामिल है
+
+The Hyper key (✦) includes ⇧ Shift
+Hyper कुंजी (✦) में ⇧ Shift भी शामिल है
 
 The Vault service and its passwords and keys stay on this host.
 तिजोरी सेवा, उसके पासवर्ड और कुंजियाँ इस होस्ट पर बने रहेंगे।

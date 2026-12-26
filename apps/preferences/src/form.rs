@@ -294,7 +294,10 @@ impl<'a, 'b, 'c> Ui<'a, 'b, 'c> {
 
         let (items, probes) = self.group_items(title, build);
         let title_text = olo_kit::words::of(title);
-        let mut row = div().flex().flex_row().items_center().gap(px(m::STACK)).child(heading(title_text.clone())).child(div().flex_1().min_w_0().child(separator()));
+        // (As tall as its Reset link, shown or not: the link came with the
+        // first change in the box and pushed all below it 4 points down,
+        // under the pointer that made the change.)
+        let mut row = div().flex().flex_row().items_center().min_h(px(m::SMALL_BUTTON_HEIGHT)).gap(px(m::STACK)).child(heading(title_text.clone())).child(div().flex_1().min_w_0().child(separator()));
         if self.enabled && (changed(&probes) || every_reset() && !probes.is_empty()) {
             let name = olo_kit::tr!("Reset of “{}”", title_text);
             row = row.child(TextButton::new("Reset").id(format!("reset-{title}")).on_click(move |_, _| prefs().edit_as("", &name, |s| reset(s, &probes))));

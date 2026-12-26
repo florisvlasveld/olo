@@ -260,7 +260,13 @@ pub(super) fn editor(ui: &mut Ui, server: &Server, st: &mut Commands) {
     let name = edit.name.read(ui.cx).text().trim().to_owned();
     let command = edit.program.read(ui.cx).text().trim().to_owned();
     let ok = !busy && !name.is_empty() && !command.is_empty() && !keys.is_empty() && !matches!(issue, Some(Conflict::Reserved | Conflict::Command(_)));
-    let recorded = if waiting { tr("Type the keys…").to_owned() } else if keys.is_empty() { tr("None").to_owned() } else { Keys::labels(&keys, profile.platform) };
+    let recorded = if waiting {
+        tr("Type the keys…").to_owned()
+    } else if keys.is_empty() {
+        tr("None").to_owned()
+    } else {
+        Keys::labels_in(&keys, profile)
+    };
     let divider = form::divider_for(&["Name:", "Program:", "Keys:"]);
     ui.bbox_with_reset("Commands", false, |ui| {
         for (field, label) in [(&edit.name, "Name:"), (&edit.program, "Program:")] {

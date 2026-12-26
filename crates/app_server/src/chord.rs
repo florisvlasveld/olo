@@ -151,7 +151,7 @@ impl<B: Backend + 'static> AnvilState<B> {
         });
         let option = |then: Chord, id: &str, title: &str| ChordOption {
             keys: then.to_string(),
-            label: then.label(profile.platform),
+            label: then.label_in(profile),
             id: id.to_owned(),
             title: title.to_owned(),
             current: on.is_some() && id.strip_prefix("window-to-workspace-").and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| Some(n - 1) == on),
@@ -186,7 +186,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             }
         }
         let name = name.map(str::to_owned);
-        ChordInfo { first: Some(chord.to_string()), label: chord.label(profile.platform), name, waiting: waiting == Some(chord), options }
+        ChordInfo { first: Some(chord.to_string()), label: chord.label_in(profile), name, waiting: waiting == Some(chord), options }
     }
 
     /// A group's second chord picked a command of the focused app's

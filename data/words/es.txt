@@ -3138,6 +3138,9 @@ No puede iniciar sesión
 Cap unwritten data in memory
 Limitar los datos pendientes de escritura en memoria
 
+Caps Lock
+Bloq Mayús
+
 Caps Lock is another Control key
 Bloq Mayús es otra tecla Control
 
@@ -5531,6 +5534,9 @@ Documentación
 Documents
 Documentos
 
+Does nothing
+No hace nada
+
 Does “{}” show this number?
 ¿Muestra «{}» este número?
 
@@ -6172,6 +6178,9 @@ Esc borra la búsqueda
 
 Esc closes
 Esc cierra
+
+Escape
+Escape
 
 Ethernet
 Ethernet
@@ -7853,6 +7862,9 @@ Humedad
 Humidity and pressure ({})
 Humedad y presión ({})
 
+Hyper key:
+Tecla Hyper:
+
 I/O Pressure
 Presión de E/S
 
@@ -8705,6 +8717,9 @@ Se saldrá de Mail cuando se haya enviado el mensaje en curso.
 Main display only
 Solo la principal
 
+Menu key
+Tecla Menú
+
 Mirror Preview
 Reflejar la vista previa
 
@@ -8900,6 +8915,30 @@ Intro edita estas teclas. Recuperan el teclado de una app que lo haya capturado.
 Reveal
 Mostrar
 
+Right Alt
+Alt derecha
+
+Right Control
+Control derecha
+
+Right Ctrl
+Ctrl derecha
+
+Right Option (the Super key)
+Opción derecha (la tecla Super)
+
+Right Windows key
+Tecla Windows derecha
+
+Right ⌃ Control
+⌃ Control derecha
+
+Right ⌘ Command
+⌘ Comando derecha
+
+Right ⌥ Option
+⌥ Opción derecha
+
 Rotate automatically in tablet mode
 Girar automáticamente en modo tableta
 
@@ -8954,8 +8993,17 @@ Empezar a grabar
 Take Photo
 Hacer foto
 
+Tapped alone:
+Al tocarla sola:
+
 That camera isn’t connected.
 Esa cámara no está conectada.
+
+The Hyper key (✦) includes Shift
+La tecla Hyper (✦) incluye Mayús
+
+The Hyper key (✦) includes ⇧ Shift
+La tecla Hyper (✦) incluye ⇧ Mayús
 
 The Vault service and its passwords and keys stay on this host.
 El servicio de la bóveda, sus contraseñas y sus claves se conservarán en este host.

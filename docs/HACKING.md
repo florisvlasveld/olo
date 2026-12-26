@@ -12029,7 +12029,9 @@ lint at a time).
   item of a list at a time. A control bound with plain `ui.edit` isn't
   probed (an action, or a choice the defaults can't name: keyboard
   profiles). `cargo ui-lint` draws every resettable panel again with
-  every box's Reset showing.
+  every box's Reset showing. A section's title row is as tall as its
+  Reset link whether the link shows or not (`settings_section`,
+  `windows::heading`), so the box's first change moves nothing below it.
 * Every panel's window follows what it shows (`fits_content`, "Windows
   fit what they show"): as tall as its rows, its `size` at least, and
   every panel with tabs has `TabView::grows()`. The lint draws them on
@@ -14748,9 +14750,34 @@ chord and takes it from any other it clashes with (app_server's from
 every app, an app's from its own and every app's among themselves), and
 the `defaults_never_clash` and `app_keys_never_clash` tests keep the
 tables clean on every platform. The profile also has the command key
-(`CommandKey`: Command, Control, Alt), Caps Lock as Ctrl, and a tap of
-the Super key for the palette (`palette_on_tap`); keyboard hints and the
-double-press speed are everyone's, in `KeyboardSettings`.
+(`CommandKey`: Command, Control, Alt), Caps Lock as Ctrl, a tap of
+the Super key for the palette (`palette_on_tap`), and the Hyper key
+(below); keyboard hints and the double-press speed are everyone's, in
+`KeyboardSettings`.
+
+**The Hyper key** (`shortcuts::Hyper`, the profile's `hyper`; design in
+`docs/designs/hyper-key.md`) is one key that, held, is ⌃⌥⌘ pressed
+together, or ⌃⌥⇧⌘ with `shift`, as Raycast's and Karabiner's are:
+Caps Lock, the right Super key (⌘ on a Mac keyboard, the Windows key on
+a PC's), the right Alt, the right Ctrl or the Menu key
+(`HyperKey`, named after `swap_alt_super` has swapped a keyboard's
+keys). Olo's tiling shortcuts come in pairs, ⌃⌥⌘ and the same key with
+⇧ (focus a window and swap with it), so Shift is left out to begin with:
+✦H focuses and ✦⇧H swaps. A tap of Caps Lock or the Menu key alone can
+type Escape or the key itself (`HyperTap`). app_server's `hyper.rs` comes
+first in `physical_key`, before Rescue's chord and the keymap, so what it
+makes goes where a keyboard's keys go, `PressKeys` too: the Hyper key
+itself goes nowhere, and its modifiers (the left Control, Alt, Super
+and Shift) go down only when another key does, just before it, and up
+with the Hyper key, so an app never sees a Hyper key pressed alone
+(Firefox shows its menu bar for a lone Alt). A modifier held by hand as
+well is counted with the Hyper key's. While Caps Lock is the Hyper key it
+is not a Control key (`caps_lock_is_control`). Shortcuts are kept as the
+keys themselves, and every label of keys (`Chord::label_in`,
+`Keys::label_in`, given the profile) writes the Hyper key's modifiers
+as ✦ (U+2726, in Noto Sans Symbols 2 with ⌘ and ⌥): "✦H", "✦⇧H",
+"✦+Shift+H" with Windows' keys. Settings without a Hyper key write no
+`hyper` at all.
 
 A platform's profile changed by hand becomes "Mac (Customized)"
 (`KeyboardProfile::changed`, back to "Mac" when it's as it comes again)

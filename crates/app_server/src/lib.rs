@@ -46,6 +46,7 @@ pub mod felt;
 pub mod frames;
 pub mod handover;
 pub mod hot_corners;
+pub mod hyper;
 pub mod identify;
 pub mod insert;
 pub mod ipc;

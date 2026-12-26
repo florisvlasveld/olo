@@ -3138,6 +3138,9 @@ Anmeldung nicht möglich
 Cap unwritten data in memory
 Ungeschriebene Daten im Speicher begrenzen
 
+Caps Lock
+Feststelltaste
+
 Caps Lock is another Control key
 Feststelltaste ist eine weitere Strg-Taste
 
@@ -5531,6 +5534,9 @@ Dokumentation
 Documents
 Dokumente
 
+Does nothing
+Nichts
+
 Does “{}” show this number?
 Zeigt „{}“ diese Zahl?
 
@@ -6172,6 +6178,9 @@ Esc leert das Suchfeld
 
 Esc closes
 Esc schließt
+
+Escape
+Esc
 
 Ethernet
 Ethernet
@@ -7853,6 +7862,9 @@ Luftfeuchtigkeit
 Humidity and pressure ({})
 Luftfeuchtigkeit und Luftdruck ({})
 
+Hyper key:
+Hyper-Taste:
+
 I/O Pressure
 E/A-Druck
 
@@ -8705,6 +8717,9 @@ Mail wird beendet, sobald die Nachricht fertig gesendet ist.
 Main display only
 Nur Hauptbildschirm
 
+Menu key
+Menütaste
+
 Mirror Preview
 Vorschau spiegeln
 
@@ -8900,6 +8915,30 @@ Die Eingabetaste bearbeitet diese Tasten. Sie holen die Tastatur von einer App z
 Reveal
 Anzeigen
 
+Right Alt
+Rechte Alt-Taste
+
+Right Control
+Rechte Control-Taste
+
+Right Ctrl
+Rechte Strg-Taste
+
+Right Option (the Super key)
+Rechte Option-Taste (Super-Taste)
+
+Right Windows key
+Rechte Windows-Taste
+
+Right ⌃ Control
+Rechte ⌃ Control-Taste
+
+Right ⌘ Command
+Rechte ⌘ Befehlstaste
+
+Right ⌥ Option
+Rechte ⌥ Wahltaste
+
 Rotate automatically in tablet mode
 Im Tablet-Modus automatisch drehen
 
@@ -8954,8 +8993,17 @@ Aufnahme starten
 Take Photo
 Foto aufnehmen
 
+Tapped alone:
+Allein angetippt:
+
 That camera isn’t connected.
 Diese Kamera ist nicht angeschlossen.
+
+The Hyper key (✦) includes Shift
+Die Hyper-Taste (✦) schließt Umschalt ein
+
+The Hyper key (✦) includes ⇧ Shift
+Die Hyper-Taste (✦) schließt ⇧ Umschalt ein
 
 The Vault service and its passwords and keys stay on this host.
 Der Tresordienst bleibt mit allen Passwörtern und Schlüsseln auf diesem Host erhalten.

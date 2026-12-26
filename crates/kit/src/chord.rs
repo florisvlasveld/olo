@@ -98,11 +98,11 @@ fn show(cx: &mut WindowCx) {
         cancel(cx);
         return;
     }
-    let platform = keys::platform();
+    let profile = keys::profile();
     let first = pending.items[0].choice.first;
     let panel = Panel::new(ChordInfo {
         first: Some(first.to_string()),
-        label: first.label(platform),
+        label: first.label_in(&profile),
         name: None,
         waiting: true,
         options: pending
@@ -110,7 +110,7 @@ fn show(cx: &mut WindowCx) {
             .iter()
             .map(|item| ChordOption {
                 keys: item.choice.then.to_string(),
-                label: item.choice.then.label(platform),
+                label: item.choice.then.label_in(&profile),
                 id: item.choice.entry.id.to_owned(),
                 title: item.title.to_string(),
                 current: false,

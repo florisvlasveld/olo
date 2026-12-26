@@ -204,7 +204,7 @@ fn singular(name: &str) -> &str {
 /// they work anywhere, so the item shows them without taking them).
 fn shortcuts_keys() -> Option<String> {
     let p = olo_kit_base::keys::profile();
-    olo_protocol::shortcuts::working_keys("shortcut-help", &p).first().map(|c| c.label(p.platform))
+    olo_protocol::shortcuts::working_keys("shortcut-help", &p).first().map(|c| c.label_in(&p))
 }
 
 impl Menu {

@@ -97,8 +97,16 @@ pub(super) fn section(ui: &mut Ui, title: &str, items: Vec<Element>) {
 }
 
 fn heading(ui: &mut Ui, title: &str, items: Vec<Element>, reset: Option<fn(&mut Settings)>) {
-    let mut heading =
-        div().flex().flex_row().items_center().gap(px(m::SPACING)).child(StringView::new(olo_kit::words::of_text(title)).bold(true)).child(div().flex_1().child(olo_kit::widgets::separator()));
+    // (As tall as its Reset link, shown or not, so nothing below moves
+    // when it comes: `Ui::settings_section`.)
+    let mut heading = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .min_h(px(m::SMALL_BUTTON_HEIGHT))
+        .gap(px(m::SPACING))
+        .child(StringView::new(olo_kit::words::of_text(title)).bold(true))
+        .child(div().flex_1().child(olo_kit::widgets::separator()));
     if let Some(reset) = reset {
         let name = olo_kit::tr!("Reset of “{}”", olo_kit::words::of_text(title));
         heading = heading.child(TextButton::new("Reset").id(title.to_owned()).on_click(move |_, _| crate::prefs().edit_as("", &name, reset)));

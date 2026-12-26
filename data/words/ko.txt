@@ -3121,6 +3121,9 @@ Can’t sign in
 Cap unwritten data in memory
 메모리의 미기록 데이터 제한
 
+Caps Lock
+Caps Lock
+
 Caps Lock is another Control key
 Caps Lock을 Control 키로 사용
 
@@ -5494,6 +5497,9 @@ Documentation
 Documents
 문서
 
+Does nothing
+아무것도 안 함
+
 Does “{}” show this number?
 ‘{}’에 이 번호가 표시되나요?
 
@@ -6135,6 +6141,9 @@ Esc로 검색어 지우기
 
 Esc closes
 Esc로 닫기
+
+Escape
+Escape
 
 Ethernet
 Ethernet
@@ -7807,6 +7816,9 @@ Humidity
 Humidity and pressure ({})
 습도 및 기압 ({})
 
+Hyper key:
+Hyper 키:
+
 I/O Pressure
 I/O 부하
 
@@ -8653,6 +8665,9 @@ Mail quits once the message being sent has gone.
 Main display only
 주 디스플레이만
 
+Menu key
+메뉴 키
+
 Mirror Preview
 미리보기 좌우 반전
 
@@ -8848,6 +8863,30 @@ Enter 키를 눌러 이 키를 편집합니다. 앱이 캡처한 키보드를 �
 Reveal
 표시
 
+Right Alt
+오른쪽 Alt
+
+Right Control
+오른쪽 Control
+
+Right Ctrl
+오른쪽 Ctrl
+
+Right Option (the Super key)
+오른쪽 Option (Super 키)
+
+Right Windows key
+오른쪽 Windows 키
+
+Right ⌃ Control
+오른쪽 ⌃ Control
+
+Right ⌘ Command
+오른쪽 ⌘ Command
+
+Right ⌥ Option
+오른쪽 ⌥ Option
+
 Rotate automatically in tablet mode
 태블릿 모드에서 자동으로 회전
 
@@ -8899,8 +8938,17 @@ Start Recording
 Take Photo
 사진 찍기
 
+Tapped alone:
+단독으로 누르면:
+
 That camera isn’t connected.
 그 카메라는 연결되어 있지 않습니다.
+
+The Hyper key (✦) includes Shift
+Hyper 키(✦)에 Shift 포함
+
+The Hyper key (✦) includes ⇧ Shift
+Hyper 키(✦)에 ⇧ Shift 포함
 
 The Vault service and its passwords and keys stay on this host.
 금고 서비스와 저장된 암호 및 키는 이 호스트에 그대로 남습니다.

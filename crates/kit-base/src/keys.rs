@@ -102,11 +102,11 @@ impl Shortcut {
         Shortcut { shift: true, ..self }
     }
 
-    /// All its keys as the profile's platform writes them: "⌘W",
-    /// "Ctrl+W", "Alt+W".
+    /// All its keys as the profile writes them: "⌘W", "Ctrl+W", "Alt+W";
+    /// the Hyper key's modifiers as ✦ when it has one.
     pub fn label(&self) -> String {
         let p = profile();
-        physical(self, p.command_key).label(p.platform)
+        physical(self, p.command_key).label_in(&p)
     }
 }
 
@@ -228,8 +228,8 @@ pub fn known(command: &str, raw: bool) -> Option<Known> {
         let p = profile();
         let chords = working_keys(entry.id, &p);
         let keys = chords.iter().find_map(|k| match k.single() {
-            Some(c) => Some((Some(app_side(&c, p.command_key, raw)?), Arc::from(k.label(p.platform)))),
-            None => Some((None, Arc::from(k.label(p.platform)))),
+            Some(c) => Some((Some(app_side(&c, p.command_key, raw)?), Arc::from(k.label_in(&p)))),
+            None => Some((None, Arc::from(k.label_in(&p)))),
         });
         Known { own: entry.app.is_some(), keys }
     });

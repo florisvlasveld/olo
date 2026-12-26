@@ -790,7 +790,11 @@ impl Panel {
             // labels, and let the height follow the display's rows.
             Panel::Display => (1000, 300),
             Panel::Integrations => (540, 344),
-            Panel::Keyboard => (580, 556),
+            // 104 points more than before the Hyper key, so the Shortcuts
+            // tab's list keeps its height: its three rows (98), the profile
+            // box's first row 2 points lower, and section headings as tall
+            // as their Reset link (4).
+            Panel::Keyboard => (580, 660),
             Panel::Language => (446, 222),
             Panel::Network => (504, 456),
             Panel::Notifications => (550, 260),

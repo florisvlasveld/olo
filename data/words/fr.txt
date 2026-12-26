@@ -3138,6 +3138,9 @@ Connexion impossible
 Cap unwritten data in memory
 Plafonner les données non écrites en mémoire
 
+Caps Lock
+Verr. Maj
+
 Caps Lock is another Control key
 Utiliser Verr. Maj comme touche Contrôle
 
@@ -5531,6 +5534,9 @@ Documentation
 Documents
 Documents
 
+Does nothing
+Ne fait rien
+
 Does “{}” show this number?
 « {} » affiche-t-il ce nombre ?
 
@@ -6172,6 +6178,9 @@ Esc clears the search
 
 Esc closes
 Échap ferme
+
+Escape
+Échap
 
 Ethernet
 Ethernet
@@ -7853,6 +7862,9 @@ Humidité
 Humidity and pressure ({})
 Humidité et pression ({})
 
+Hyper key:
+Touche Hyper :
+
 I/O Pressure
 Pression d’E/S
 
@@ -8705,6 +8717,9 @@ Mail quittera une fois le message en cours envoyé.
 Main display only
 Écran principal seulement
 
+Menu key
+Touche Menu
+
 Mirror Preview
 Aperçu en miroir
 
@@ -8900,6 +8915,30 @@ Entrée modifie ces touches. Elles reprennent le clavier à une app qui l’a ca
 Reveal
 Afficher
 
+Right Alt
+Alt droite
+
+Right Control
+Contrôle droite
+
+Right Ctrl
+Ctrl droite
+
+Right Option (the Super key)
+Option droite (touche Super)
+
+Right Windows key
+Touche Windows droite
+
+Right ⌃ Control
+⌃ Contrôle droite
+
+Right ⌘ Command
+⌘ Commande droite
+
+Right ⌥ Option
+⌥ Option droite
+
 Rotate automatically in tablet mode
 Faire pivoter automatiquement en mode tablette
 
@@ -8954,8 +8993,17 @@ Démarrer l’enregistrement
 Take Photo
 Prendre une photo
 
+Tapped alone:
+Touchée seule :
+
 That camera isn’t connected.
 Cette caméra n’est pas branchée.
+
+The Hyper key (✦) includes Shift
+La touche Hyper (✦) inclut Maj
+
+The Hyper key (✦) includes ⇧ Shift
+La touche Hyper (✦) inclut ⇧ Maj
 
 The Vault service and its passwords and keys stay on this host.
 Le service du coffre, ses mots de passe et ses clés restent sur cet hôte.

@@ -240,8 +240,8 @@ fn found(rows: &[Row], text: &str, s: &Settings) -> Vec<usize> {
         let hits: Vec<usize> = (i + 1..end)
             .filter(|&j| match &rows[j] {
                 Row::Shortcut(e) => query.words_in(&[olo_kit::words::tr(e.title), e.title, group, name, &keys_text(e, s)]),
-                Row::Fixed(f) => query.words_in(&[olo_kit::words::tr(f.title), f.title, group, name, &(f.keys)(s.keyboard.profile.platform).label(s.keyboard.profile.platform)]),
-                Row::Command(_, title, keys) => query.words_in(&[title, group, name, &Keys::labels(keys, s.keyboard.profile.platform)]),
+                Row::Fixed(f) => query.words_in(&[olo_kit::words::tr(f.title), f.title, group, name, &(f.keys)(s.keyboard.profile.platform).label_in(&s.keyboard.profile)]),
+                Row::Command(_, title, keys) => query.words_in(&[title, group, name, &Keys::labels_in(keys, &s.keyboard.profile)]),
                 Row::Group(_) => false,
             })
             .collect();
@@ -308,7 +308,7 @@ const CARET_ROOM: f32 = 3.0;
 fn keys_text(e: &Entry, s: &Settings) -> String {
     let p = &s.keyboard.profile;
     let keys = e.keys(p);
-    if keys.is_empty() { olo_kit::words::tr("None").to_owned() } else { olo_protocol::Keys::labels(&keys, p.platform) }
+    if keys.is_empty() { olo_kit::words::tr("None").to_owned() } else { olo_protocol::Keys::labels_in(&keys, p) }
 }
 
 /// Why `keys` do nothing on the keyboard's layout, where they don't: no key
@@ -471,7 +471,7 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State, changes: u64) {
         server3.record_shortcut(true);
         cx.notify();
     });
-    let platform = s.keyboard.profile.platform;
+    let profile = s.keyboard.profile.clone();
     let columns = [Column::new("Command", 240.0).no_sort(), Column::new("Keys", 146.0).no_sort(), Column::new("Second key", 106.0).no_sort()];
     let list = ColumnListView::new(ui.cx, "keyboard-shortcuts", &st.list, columns, n, move |_: &PanelView, cell, g| {
         let row = &rows[shown[cell.row]];
@@ -490,7 +490,7 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State, changes: u64) {
                 (Whose::Entry(info.id), assigned.as_slice())
             }
             Row::Fixed(f) => {
-                fixed = [Keys::from((f.keys)(platform))];
+                fixed = [Keys::from((f.keys)(profile.platform))];
                 (Whose::Entry(f.id), fixed.as_slice())
             }
             Row::Group(_) => return,
@@ -524,7 +524,7 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State, changes: u64) {
         }
         if matches!(row, Row::Shortcut(info) if recording == Some(info.id)) {
             if cell.column == 1 {
-                let text = has_first.map(|chord| format!("{}  …", chord.label(platform))).unwrap_or_else(|| olo_kit::words::tr("Type the keys…").to_owned());
+                let text = has_first.map(|chord| format!("{}  …", chord.label_in(&profile))).unwrap_or_else(|| olo_kit::words::tr("Type the keys…").to_owned());
                 cell.say(text.clone());
                 waiting_field(g, cell.bounds, &text, has_first.is_some(), &p);
             }
@@ -533,10 +533,10 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State, changes: u64) {
         // Alternatives stay together. Only a single sequence can be
         // split across columns without losing which strokes go together.
         let text = match (keys, cell.column) {
-            ([key], 1) => key.first.label(platform),
-            ([key], _) => key.then.map(|c| c.label(platform)).unwrap_or_default(),
+            ([key], 1) => key.first.label_in(&profile),
+            ([key], _) => key.then.map(|c| c.label_in(&profile)).unwrap_or_default(),
             ([], 1) => olo_kit::words::tr("None").to_owned(),
-            (_, 1) => Keys::labels(keys, platform),
+            (_, 1) => Keys::labels_in(keys, &profile),
             _ => return,
         };
         if text.is_empty() {
@@ -574,7 +574,7 @@ pub fn ui(ui: &mut Ui, server: &Server, st: &mut State, changes: u64) {
     }
     let tr = |text: &'static str| olo_kit::words::tr(text).to_owned();
     let text = match (&st.recording, st.first, &st.note) {
-        (Some(_), Some(chord), _) => olo_kit::tr!("Type the key to press after {}. Esc leaves it as it is.", chord.label(platform)),
+        (Some(_), Some(chord), _) => olo_kit::tr!("Type the key to press after {}. Esc leaves it as it is.", chord.label_in(&ui.s.keyboard.profile)),
         (Some(id), None, _) if *id == RELEASE => tr("Type the keys. Esc cancels."),
         (Some(_), None, _) => tr("Type the keys. Esc cancels; ⌫ removes them."),
         (None, _, Some(note)) => note.text.clone(),

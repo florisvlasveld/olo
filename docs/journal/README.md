@@ -51,6 +51,11 @@ Olo's visual evolution, newest first. Added with `tools/journal.py`
 *19:03* — Bluetooth has an icon in Deskbar's tray, dim while it's off, with a dot at each side while a device is connected. Its menu turns Bluetooth on or off and connects or disconnects the paired devices, and shows the charge of each connected one, AirPods included. A device says “Connecting…” there until it has connected. If it can't, a notification names it. The icon shows only on the person's own desktop, because an agent's screen has the same Bluetooth adapter.
 
 ![Deskbar: Bluetooth in the tray](2026-12-24/190329-deskbar-bluetooth-in-the-tray.png)
+### Keyboard: a Hyper key
+
+*16:09* — Preferences ▸ Keyboard ▸ Shortcuts can make one key the Hyper key. Held, it is ⌃⌥⌘ pressed together, or ⌃⌥⇧⌘ with its Shift box ticked. Shortcuts that use all of its modifiers are written with ✦, so “Focus the window to the left” reads ✦H. While Caps Lock is the Hyper key it is no Control key, and that box is dimmed.
+
+![Keyboard: a Hyper key](2026-12-24/160959-keyboard-a-hyper-key.png)
 
 ### Browser: HTML files from this computer
 
