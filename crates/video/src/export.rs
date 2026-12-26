@@ -194,17 +194,21 @@ pub fn marks_of(path: &Path) -> Vec<(f64, String)> {
 pub fn export(src: &Path, dst: &Path, edit: &Edit, opts: &Options, cancel: &AtomicBool, progress: &dyn Fn(f32)) -> Result<Exported, String> {
     use std::os::{
         fd::AsRawFd as _,
-        unix::fs::{OpenOptionsExt as _, PermissionsExt as _},
+        unix::{
+            ffi::OsStrExt as _,
+            fs::{OpenOptionsExt as _, PermissionsExt as _},
+        },
     };
     let said = |e: std::io::Error| format!("{}: {e}", dst.display());
     let (folder, name) = split(dst).map_err(said)?;
+    let name = std::ffi::CString::new(name.as_bytes()).map_err(|e| said(e.into()))?;
     // (Not waiting on a pipe at its name.)
     let source = File::options().read(true).custom_flags(libc::O_NONBLOCK).open(src).map_err(|e| format!("{}: {e}", src.display()))?;
     if !source.metadata().map_err(|e| format!("{}: {e}", src.display()))?.is_file() {
         return Err(format!("{}: not a file Olo can export", src.display()));
     }
     let held = PathBuf::from(format!("/proc/self/fd/{}", source.as_raw_fd()));
-    let mut part = Hidden::in_folder(folder, "part", Some(name)).map_err(said)?;
+    let part = Hidden::in_folder(folder, "part", Some(&name)).map_err(said)?;
     let out = part.file.try_clone().map_err(said)?;
     let mut made = export_into(&held, src, out, dst, edit, opts, cancel, progress)?;
     // The part takes the permissions of the file at the name as they are
@@ -219,13 +223,19 @@ pub fn export(src: &Path, dst: &Path, edit: &Edit, opts: &Options, cancel: &Atom
         if cancel.load(Ordering::Relaxed) {
             return Err("cancelled".into());
         }
-        // (Another file put under the part's hidden name is never put in
-        // place, nor removed.)
+        part.in_its_folder().map_err(said)?;
+        let mode = mode_at(&part.dir, &name).map_err(said)?.or(part.replaces).unwrap_or(has);
+        #[cfg(test)]
+        if tests::STOP_DURING_MODE_READ.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
         if !part.holds() {
             return Err(said(std::io::Error::other("another file took the place of the one being written")));
         }
-        part.in_its_folder().map_err(said)?;
-        let mode = mode_at(&part.dir, name).map_err(said)?.or(part.replaces).unwrap_or(has);
+        // The folder and permission checks can block even when the mode hasn't changed.
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".into());
+        }
         if mode == has {
             break;
         }
@@ -235,8 +245,10 @@ pub fn export(src: &Path, dst: &Path, edit: &Edit, opts: &Options, cancel: &Atom
         part.file.set_permissions(std::fs::Permissions::from_mode(mode)).and_then(|()| part.file.sync_all()).map_err(said)?;
         has = mode;
     }
-    part.put_as(name).map_err(said)?;
+    part.put_as(&name).map_err(said)?;
     made.bytes = part.file.metadata().map(|m| m.len()).unwrap_or(made.bytes);
+    // The callback can move the finished file back to its old hidden name.
+    drop(part);
     progress(1.0);
     Ok(made)
 }
@@ -283,8 +295,7 @@ pub fn export_mp4_into(src: &Path, name: &Path, out: File, edit: &Edit, opts: &O
 /// A file made new under a hidden name of its own beside another, chosen
 /// at random, in its folder held open: put in place and removed through
 /// that folder, only while its name there still holds it, wherever the
-/// folder has gone meanwhile. Dropped before it is put in place, it is
-/// removed.
+/// folder has gone meanwhile. Drop removes the hidden name if it remains.
 struct Hidden {
     /// The path its folder was opened by.
     folder: PathBuf,
@@ -294,8 +305,6 @@ struct Hidden {
     /// The permissions of the file it was made to replace, if there was
     /// one.
     replaces: Option<u32>,
-    /// Put in place: whatever has its hidden name now is not its own.
-    placed: bool,
 }
 
 /// How many times at most an export's permissions are set and synced, as
@@ -322,9 +331,8 @@ fn stat_at(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr, flags: libc::c_int
 /// stays so when the link is replaced. None where there is nothing (a
 /// link to nothing too), or no plain file. A folder, or a link to one, is
 /// an error (EISDIR), and so is what can't be looked at.
-fn mode_at(dir: &std::os::fd::OwnedFd, name: &std::ffi::OsStr) -> std::io::Result<Option<u32>> {
-    use std::os::unix::ffi::OsStrExt as _;
-    let st = match stat_at(dir, &std::ffi::CString::new(name.as_bytes())?, 0) {
+fn mode_at(dir: &std::os::fd::OwnedFd, name: &std::ffi::CStr) -> std::io::Result<Option<u32>> {
+    let st = match stat_at(dir, name, 0) {
         Ok(st) => st,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
@@ -359,7 +367,7 @@ impl Hidden {
     /// Made in `folder`, a path [`split`] gave, to be put there as `to`;
     /// None: never put in place. It is open to its owner alone, unless it
     /// is to be a new file.
-    fn in_folder(folder: &Path, ending: &str, to: Option<&std::ffi::OsStr>) -> std::io::Result<Hidden> {
+    fn in_folder(folder: &Path, ending: &str, to: Option<&std::ffi::CStr>) -> std::io::Result<Hidden> {
         use std::os::{fd::FromRawFd as _, unix::fs::OpenOptionsExt as _};
         // (Held, not read: a folder that can be written and searched but
         // not listed is opened too. Its descriptors are the export's
@@ -386,7 +394,7 @@ impl Hidden {
             }
             // SAFETY: a descriptor just opened, owned from here.
             let file = unsafe { File::from_raw_fd(fd) };
-            return Ok(Hidden { folder: folder.to_path_buf(), dir, name, file, replaces, placed: false });
+            return Ok(Hidden { folder: folder.to_path_buf(), dir, name, file, replaces });
         }
     }
 
@@ -425,24 +433,22 @@ impl Hidden {
 
     /// Put in place as `name` in its folder, through that folder held
     /// open.
-    fn put_as(&mut self, name: &std::ffi::OsStr) -> std::io::Result<()> {
-        use std::os::{fd::AsRawFd as _, unix::ffi::OsStrExt as _};
-        let to = std::ffi::CString::new(name.as_bytes()).map_err(std::io::Error::other)?;
+    fn put_as(&self, name: &std::ffi::CStr) -> std::io::Result<()> {
+        use std::os::fd::AsRawFd as _;
         // SAFETY: an open folder and two C strings, alive for the call.
-        if unsafe { libc::renameat(self.dir.as_raw_fd(), self.name.as_ptr(), self.dir.as_raw_fd(), to.as_ptr()) } != 0 {
+        if unsafe { libc::renameat(self.dir.as_raw_fd(), self.name.as_ptr(), self.dir.as_raw_fd(), name.as_ptr()) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
-        self.placed = true;
         Ok(())
     }
 }
 
 impl Drop for Hidden {
-    /// Its name removed from its folder, if it still holds this file and
-    /// the file wasn't put in place.
+    /// A successful rename leaves the hidden name in place if the destination
+    /// was already a hard link to this file. Check which file is there either way.
     fn drop(&mut self) {
         use std::os::fd::AsRawFd as _;
-        if !self.placed && self.holds() {
+        if self.holds() {
             // SAFETY: an open folder and a C string, alive for the call.
             let _ = unsafe { libc::unlinkat(self.dir.as_raw_fd(), self.name.as_ptr(), 0) };
         }
@@ -872,7 +878,15 @@ mod tests {
         // The file's mode, what it is made while the export runs, whether
         // a link leads to it, and the export's mode. (No special bit is
         // given to another file.)
-        let cases = [(0o600, None, false, 0o600), (0o400, None, false, 0o400), (0o4640, None, false, 0o640), (0o644, Some(0o600), false, 0o600), (0o600, None, true, 0o600)];
+        let cases = [
+            (0o600, None, false, 0o600),
+            (0o400, None, false, 0o400),
+            (0o664, None, false, 0o664),
+            (0o755, None, false, 0o755),
+            (0o4640, None, false, 0o640),
+            (0o644, Some(0o600), false, 0o600),
+            (0o600, None, true, 0o600),
+        ];
         for (format, name, parts) in [(Format::Mp4, "e.mp4", &["part"][..]), (Format::Gif, "e.gif", &["part", "video.part"][..])] {
             for (was, made_meanwhile, linked, expected) in cases {
                 let case = format!("{name} over {was:o}{}", if linked { ", by a link" } else { "" });
@@ -1063,6 +1077,87 @@ mod tests {
         export(&src, &dst, &Edit { mute: true, ..Edit::default() }, &opts, &AtomicBool::new(false), &|_| moved.call_once(|| std::fs::rename(&other, &src).unwrap())).unwrap();
         assert!(moved.is_completed());
         assert_eq!(marks_of(&dst), [(0.0, "of the recording".to_owned())]);
+    }
+
+    thread_local! {
+        pub(super) static STOP_DURING_MODE_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    #[test]
+    fn an_export_stopped_during_the_last_permission_check_keeps_the_previous_file() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let src = two_shades(dir);
+        let dst = dir.join("e.mp4");
+        std::fs::write(&dst, b"previous").unwrap();
+        std::fs::set_permissions(&dst, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let stop = AtomicBool::new(false);
+        let opts = Options { encoder: Choice::Cpu, ..Options::default() };
+        STOP_DURING_MODE_READ.set(true);
+        let result = export(&src, &dst, &Edit { mute: true, ..Edit::default() }, &opts, &stop, &|_| {});
+        assert!(stop.load(Ordering::Relaxed));
+        assert_eq!(result, Err("cancelled".into()));
+        assert_eq!(std::fs::read(dst).unwrap(), b"previous");
+        assert!(hidden_in(dir).is_empty());
+    }
+
+    /// When both names already lead to the same inode, rename succeeds
+    /// and leaves both names in place.
+    #[test]
+    fn an_export_removes_its_hidden_name_when_the_destination_already_links_to_it() {
+        use std::os::unix::fs::MetadataExt as _;
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let src = two_shades(dir);
+        let dst = dir.join("e.mp4");
+        let opts = Options { encoder: Choice::Cpu, ..Options::default() };
+        let linked = std::cell::Cell::new(false);
+        let result = export(&src, &dst, &Edit { mute: true, ..Edit::default() }, &opts, &AtomicBool::new(false), &|_| {
+            if !linked.replace(true) {
+                let part = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).find(|p| p != &src).unwrap();
+                std::fs::hard_link(part, &dst).unwrap();
+            }
+        });
+        assert_eq!(result.unwrap().frames, 2);
+        assert!(linked.get());
+        assert!(hidden_in(dir).is_empty());
+        assert_eq!(std::fs::metadata(dst).unwrap().nlink(), 1);
+    }
+
+    #[test]
+    fn cleanup_leaves_a_symlink_to_the_export_at_the_old_hidden_name() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let part = Hidden::in_folder(dir, "part", Some(c"e.mp4")).unwrap();
+        let hidden = dir.join(part.name.to_str().unwrap());
+        part.put_as(c"e.mp4").unwrap();
+        std::os::unix::fs::symlink("e.mp4", &hidden).unwrap();
+        drop(part);
+        assert_eq!(std::fs::read_link(hidden).unwrap(), Path::new("e.mp4"));
+    }
+
+    #[test]
+    fn cleanup_leaves_the_export_moved_back_to_its_hidden_name_by_the_caller() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
+        let src = two_shades(dir);
+        let dst = dir.join("e.mp4");
+        let opts = Options { encoder: Choice::Cpu, ..Options::default() };
+        let hidden = std::cell::OnceCell::new();
+        let published = std::cell::OnceCell::new();
+        export(&src, &dst, &Edit { mute: true, ..Edit::default() }, &opts, &AtomicBool::new(false), &|progress| {
+            let part = hidden.get_or_init(|| std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).find(|p| p != &src).unwrap());
+            if dst.exists() {
+                assert_eq!(progress, 1.0);
+                assert!(!part.exists());
+                published.set(std::fs::read(&dst).unwrap()).unwrap();
+                std::fs::rename(&dst, part).unwrap();
+            }
+        })
+        .unwrap();
+        assert!(!dst.exists());
+        assert_eq!(std::fs::read(hidden.get().unwrap()).unwrap(), published.into_inner().unwrap());
     }
 
     /// A Stop that comes as an export ends (its last picture told, the

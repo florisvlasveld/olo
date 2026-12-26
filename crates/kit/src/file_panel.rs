@@ -3447,8 +3447,9 @@ mod tests {
             });
             let (window, answer) = select_in_one_being_named(dir.path(), "trip", false);
             crate::lint::until_drawn(&window, "why it isn’t the one", |v, _| v.refused.is_some());
+            assert_eq!(answer.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty));
             window.close();
-            assert_eq!(answer.try_recv().ok(), None);
+            assert_eq!(answer.recv_timeout(crate::lint::DRAWN_GUARD), Ok(PanelResult::Cancelled));
             assert_eq!(std::fs::read_to_string(trip).ok().as_deref(), Some("theirs"));
             assert!(!dir.path().join("New Folder").exists());
         });

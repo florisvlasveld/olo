@@ -3312,16 +3312,24 @@ mod tests {
         assert_eq!(std::fs::read(backup).unwrap(), b"unrelated file");
     }
 
+    fn wait_for_saved_frames(name: &str, count: usize) {
+        let until = Instant::now() + crate::test_wait::HANG_GUARD;
+        while crate::record::index(name).iter().map(|segment| segment.frames.len()).sum::<usize>() < count {
+            assert!(Instant::now() < until, "the recorder saved fewer than {count} frames for {name}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn recorder_fix1_unknown_limits_keep_saved_history() {
+        use crate::test_wait::HANG_GUARD;
         use std::io::{BufRead as _, BufReader, Write as _};
         use std::os::unix::net::UnixListener;
-        use std::os::unix::process::CommandExt as _;
         use std::sync::mpsc;
         if safety_fixture(concat!(module_path!(), "::recorder_fix1_unknown_limits_keep_saved_history")) {
             return;
         }
-        let session = SafetySession(Command::new("/usr/bin/sleep").arg0("olo-session").arg("70").env("OLO_SCREEN", "qa").env("XDG_RUNTIME_DIR", runtime_dir()).spawn().unwrap());
+        let session = SafetySession::new("qa");
         session.publish("qa");
         let now = crate::history::now_ms();
         let history = crate::history::dir("qa");
@@ -3377,23 +3385,15 @@ mod tests {
             std::fs::write(path, [1, 0, 0, 0, 1, 0, 0, 0, 4, 5, 6, 255]).unwrap();
             writeln!(picture, "{}", serde_json::to_string(&Reply::Ok).unwrap()).unwrap();
             confirmed.send(()).unwrap();
-            wait.recv_timeout(Duration::from_secs(12)).unwrap();
+            wait.recv_timeout(HANG_GUARD).unwrap();
         });
         let worker = std::thread::spawn(|| crate::record::run("qa"));
-        recorded.recv_timeout(Duration::from_secs(6)).unwrap();
-        let until = Instant::now() + Duration::from_secs(3);
-        while crate::record::index("qa").iter().all(|segment| segment.frames.is_empty()) {
-            assert!(Instant::now() < until, "no new frame was saved");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        recorded.recv_timeout(HANG_GUARD).expect("the recorder never requested its first picture");
+        wait_for_saved_frames("qa", 1);
         let kept = || (std::fs::read_to_string(&old_actions).ok().as_deref() == Some(original.as_str()), retained.is_file());
         assert_eq!(kept(), (true, true), "unavailable settings discarded saved history");
         verified.recv_timeout(Duration::from_secs(40)).expect("a late paint delayed the settings retry");
-        let until = Instant::now() + Duration::from_secs(3);
-        while crate::record::index("qa").iter().map(|segment| segment.frames.len()).sum::<usize>() < 3 {
-            assert!(Instant::now() < until, "no frame was saved after the settings retry");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        wait_for_saved_frames("qa", 3);
         assert_eq!(kept(), (true, true), "the verified 2 GiB and unlimited-age policy must preserve this history");
         drop(session);
         release.send(()).unwrap();
@@ -3551,6 +3551,7 @@ mod tests {
 
     #[test]
     fn recorder_cluster_retries_the_predecessors_lock() {
+        use crate::test_wait::HANG_GUARD;
         use std::io::{BufRead as _, BufReader, Write as _};
         use std::os::unix::net::UnixListener;
         use std::sync::mpsc;
@@ -3571,8 +3572,8 @@ mod tests {
         let already_left = done_rx.recv_timeout(Duration::from_millis(250)).is_ok();
         drop(predecessor);
         assert!(!already_left, "the replacement recorder left before the lock was released");
-        let until = Instant::now() + Duration::from_secs(3);
         let next_request = || {
+            let until = Instant::now() + HANG_GUARD;
             let peer = loop {
                 match listener.accept() {
                     Ok((peer, _)) => break peer,
@@ -3580,7 +3581,7 @@ mod tests {
                     Err(error) => panic!("the replacement recorder did not take over: {error}"),
                 }
             };
-            peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+            peer.set_read_timeout(Some(HANG_GUARD)).unwrap();
             let mut line = String::new();
             BufReader::new(&peer).read_line(&mut line).unwrap();
             (peer, serde_json::from_str::<Request>(&line).unwrap())
@@ -3598,10 +3599,7 @@ mod tests {
         let Request::Screenshot { path, .. } = request else { panic!("expected a picture, got {request:?}") };
         std::fs::write(path, [1, 0, 0, 0, 1, 0, 0, 0, 5, 6, 7, 255]).unwrap();
         reply_ok(&screenshot);
-        while crate::record::index("qa").iter().all(|segment| segment.frames.is_empty()) {
-            assert!(Instant::now() < until, "the replacement recorder did not save a picture");
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        wait_for_saved_frames("qa", 1);
         drop(session);
         drop(subscription);
         assert!(done_rx.recv_timeout(Duration::from_secs(2)).unwrap().is_ok());
@@ -4556,6 +4554,7 @@ mod tests {
 
     #[test]
     fn deadlines_failed_start_does_not_leave_its_child_running() {
+        use crate::test_wait::HANG_GUARD;
         use std::{
             io::{BufRead as _, BufReader, Write as _},
             os::unix::{fs::PermissionsExt as _, net::UnixListener},
@@ -4569,14 +4568,16 @@ mod tests {
         for publish in [false, true] {
             let script = PathBuf::from("./session-fixture");
             let announce = if publish { "printf '%s\n' 'session: WAYLAND_DISPLAY=test OLO_SOCKET=ready.sock'\n" } else { "" };
-            std::fs::write(&script, format!("#!/bin/sh\n{announce}exec /usr/bin/sleep 30\n")).unwrap();
+            std::fs::write(&script, format!("#!/bin/sh\n{announce}exec /usr/bin/tail --pid=$PPID -f /dev/null\n")).unwrap();
             std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
             START_FIXTURE.with(|fixture| fixture.replace(Some(script)));
             let server = publish.then(|| {
+                // Only the missing announcement needs a short startup deadline.
+                START_LIMIT.set(HANG_GUARD);
                 let listener = UnixListener::bind("ready.sock").unwrap();
                 listener.set_nonblocking(true).unwrap();
                 std::thread::spawn(move || {
-                    let until = Instant::now() + Duration::from_secs(5);
+                    let until = Instant::now() + HANG_GUARD;
                     for ready in [true, false] {
                         let peer = loop {
                             if let Ok((peer, _)) = listener.accept() {
@@ -4585,7 +4586,7 @@ mod tests {
                             assert!(Instant::now() < until, "the startup fixture got no request");
                             std::thread::sleep(Duration::from_millis(10));
                         };
-                        peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                        peer.set_read_timeout(Some(HANG_GUARD)).unwrap();
                         let mut peer = BufReader::new(peer);
                         let mut line = String::new();
                         peer.read_line(&mut line).unwrap();
@@ -4612,7 +4613,12 @@ mod tests {
                 server.join().unwrap();
             }
             let error = result.unwrap_err();
-            assert_eq!(error.contains("didn't start"), !publish, "{error}");
+            if publish {
+                // The directory at unpublished.json must be what stopped publication.
+                assert_eq!(error, std::io::Error::from_raw_os_error(libc::EISDIR).to_string());
+            } else {
+                assert!(error.contains("didn't start"), "{error}");
+            }
             outcomes.push(ended);
         }
         assert_eq!(outcomes, [true, true], "startup left its unpublished child running");

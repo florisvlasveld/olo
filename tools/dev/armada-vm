@@ -823,37 +823,50 @@ def locked(disk: Path) -> bool:
 
 
 def goes_with(name: str, owner: int) -> None:
-    """Takes VM `name` down when process `owner` ends, however it ends.
+    """Take this VM down if its owner dies. Stop waiting if the VM goes first."""
+    import ctypes
 
-    (A test takes its VM down as it ends; killed, it never did, and its VMs ran on:
-    four of a run stopped on 2026-12-07, 2 GB each, for four hours. Waited for on a
-    pidfd, which is readable once the process has ended: nothing is done meanwhile.
-    Only the folder made for it is taken down: gone, or made again under the name,
-    it is left.)"""
     vm = vm_dir(name)
-    made = vm.stat().st_ino
-    try:
-        owner_fd = os.pidfd_open(owner)
-    except ProcessLookupError:
-        owner_fd = None
-    child = os.fork()
-    if child:
-        os.waitpid(child, 0)
-        return
-    # (Twice forked, in a session of its own: nothing of the caller's, its terminal or
-    # the group a stop is sent to, reaches it.)
-    os.setsid()
-    if os.fork():
-        os._exit(0)
-    quiet = os.open(os.devnull, os.O_RDWR)
-    for fd in (0, 1, 2):
-        os.dup2(quiet, fd)
-    if owner_fd is not None:
-        select.select([owner_fd], [], [])
-    try:
-        if vm.stat().st_ino != made or not (vm / "ssh-port").exists():
+    made = vm.stat()
+
+    def same_vm() -> bool:
+        try:
+            return os.path.samestat(vm.lstat(), made) and (vm / "ssh-port").exists()
+        except FileNotFoundError:
+            return False
+
+    with contextlib.ExitStack() as opened:
+        try:
+            owner_fd = os.pidfd_open(owner)
+        except ProcessLookupError:
+            owner_fd = None
+        else:
+            opened.callback(os.close, owner_fd)
+            # Set the watch before the fork so even an immediate `down` wakes the child.
+            libc = ctypes.CDLL(None, use_errno=True)
+            watch = libc.inotify_init1(os.O_CLOEXEC)
+            if watch >= 0:
+                opened.callback(os.close, watch)
+            IN_DELETE_SELF, IN_MOVE_SELF = 0x400, 0x800
+            if watch < 0 or libc.inotify_add_watch(watch, os.fsencode(vm), IN_DELETE_SELF | IN_MOVE_SELF) < 0:
+                sys.exit(f"armada-vm: can't watch {vm}: {os.strerror(ctypes.get_errno())}")
+
+        child = os.fork()
+        if child:
+            os.waitpid(child, 0)
+            return
+        # Keep the watcher alive if the caller's terminal or process group goes away.
+        os.setsid()
+        if os.fork():
             os._exit(0)
-    except FileNotFoundError:
+        quiet = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(quiet, fd)
+        if owner_fd is not None:
+            # The folder could have changed before inotify started watching it.
+            if not same_vm() or watch in select.select([owner_fd, watch], [], [])[0]:
+                os._exit(0)
+    if not same_vm():
         os._exit(0)
     os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve()), "down", name])
 
