@@ -73,6 +73,10 @@ impl<R: Read + Seek> ReadBox<&mut R> for TrafBox {
                     tfdt = Some(TfdtBox::read_box(reader, s)?);
                 }
                 BoxType::TrunBox => {
+                    // Olo: this reader can only represent one run per traf.
+                    if trun.is_some() {
+                        return Err(Error::InvalidData("multiple runs in one track fragment"));
+                    }
                     trun = Some(TrunBox::read_box(reader, s)?);
                 }
                 _ => {

@@ -24,6 +24,9 @@ impl<R: Read + Seek> Mp4Reader<R> {
         let mut ftyp = None;
         let mut moov = None;
         let mut moofs = Vec::new();
+        // Olo: data offsets can refer back to the moof, or to an earlier mdat.
+        let mut moof_starts = Vec::new();
+        let mut media = Vec::new();
         let mut emsgs = Vec::new();
 
         let mut current = start;
@@ -39,6 +42,10 @@ impl<R: Read + Seek> Mp4Reader<R> {
 
             // Break if size zero BoxHeader, which can result in dead-loop.
             if s == 0 {
+                if name == BoxType::MdatBox {
+                    media.push(reader.stream_position()?..size);
+                    current = size;
+                }
                 break;
             }
 
@@ -51,13 +58,22 @@ impl<R: Read + Seek> Mp4Reader<R> {
                     skip_box(&mut reader, s)?;
                 }
                 BoxType::MdatBox => {
-                    skip_box(&mut reader, s)?;
+                    // BoxHeader normalizes an extended size to an eight-byte header.
+                    let data = reader.stream_position()?;
+                    let end = s
+                        .checked_sub(HEADER_SIZE)
+                        .and_then(|len| data.checked_add(len))
+                        .filter(|&end| end <= size)
+                        .ok_or(Error::InvalidData("invalid mdat size"))?;
+                    media.push(data..end);
+                    skip_bytes_to(&mut reader, end)?;
                 }
                 BoxType::MoovBox => {
                     moov = Some(MoovBox::read_box(&mut reader, s)?);
                 }
                 BoxType::MoofBox => {
                     let moof = MoofBox::read_box(&mut reader, s)?;
+                    moof_starts.push(current);
                     moofs.push(moof);
                 }
                 BoxType::EmsgBox => {
@@ -92,24 +108,28 @@ impl<R: Read + Seek> Mp4Reader<R> {
             HashMap::new()
         };
 
-        // Update tracks if any fragmented (moof) boxes are found.
+        // Olo: the order of trex boxes need not match the tracks or fragments.
         if !moofs.is_empty() {
-            let mut default_sample_duration = 0;
-            if let Some(ref moov) = moov {
-                if let Some(ref mvex) = &moov.mvex {
-                    default_sample_duration = mvex.trex.default_sample_duration
+            if let Some(mvex) = moov.as_ref().and_then(|m| m.mvex.as_ref()) {
+                for defaults in &mvex.trex {
+                    let id = defaults.track_id;
+                    let track = tracks.get_mut(&id).ok_or(Error::TrakNotFound(id))?;
+                    track.default_sample_duration = defaults.default_sample_duration;
+                    track.default_sample_flags = defaults.default_sample_flags;
+                    track.default_sample_description_index =
+                        defaults.default_sample_description_index;
                 }
             }
-
-            for moof in moofs.iter() {
-                for traf in moof.trafs.iter() {
-                    let track_id = traf.tfhd.track_id;
-                    if let Some(track) = tracks.get_mut(&track_id) {
-                        track.default_sample_duration = default_sample_duration;
-                        track.trafs.push(traf.clone())
-                    } else {
-                        return Err(Error::TrakNotFound(track_id));
-                    }
+            for (moof, start) in moofs.iter().zip(moof_starts) {
+                for (i, traf) in moof.trafs.iter().enumerate() {
+                    let id = traf.tfhd.track_id;
+                    let track = tracks.get_mut(&id).ok_or(Error::TrakNotFound(id))?;
+                    // A later traf without either flag would need the previous
+                    // track's data end. Never guess that address.
+                    const DEFAULT_BASE_IS_MOOF: u32 = 0x020000;
+                    let relative = i == 0 || traf.tfhd.flags & DEFAULT_BASE_IS_MOOF != 0;
+                    let base = traf.tfhd.base_data_offset.or(relative.then_some(start));
+                    track.add_fragment(traf, base, &media)?;
                 }
             }
         }

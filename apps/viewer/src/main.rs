@@ -2907,11 +2907,11 @@ impl View for Doc {
                 }
             }
             DocMsg::Trimmed(load, result) if load == self.load_id => {
-                let cancelled = self.trimming.take().is_some_and(|cancel| cancel.load(Ordering::Relaxed));
+                self.trimming = None;
                 match result {
                     // The trimmed copy shown in this window.
                     Ok(path) => self.leave(After::Open(path), cx),
-                    Err(_) if cancelled => {}
+                    Err(e) if e == "cancelled" => {}
                     Err(e) => self.error(format!("The video couldn’t be trimmed.\n\n{e}"), cx),
                 }
                 self.settled(cx);
@@ -4328,6 +4328,55 @@ mod key_tests {
         assert_eq!(mode, 0o600);
         assert_eq!(std::fs::read_link(draft).unwrap(), moved);
         assert!(!dir.path().join("Trip (trimmed).mp4").exists());
+    }
+
+    #[test]
+    fn mp4_regression_editor_refuses_a_replacement_with_the_same_size_and_mtime() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("Trip.mp4");
+        let replacement = dir.path().join("replacement");
+        video_fixture(&src);
+        std::fs::copy(&src, &replacement).unwrap();
+        let old = src.metadata().unwrap();
+        std::fs::File::open(&replacement).unwrap().set_modified(old.modified().unwrap()).unwrap();
+        assert_eq!(stamp_of(&old), stamp_of(&replacement.metadata().unwrap()));
+        assert_ne!(files::Identity::at(&src).unwrap(), files::Identity::at(&replacement).unwrap());
+        let window = open(src.clone(), false);
+        loaded(&window, "Trip.mp4");
+        olo_kit::lint::until_drawn(&window, "video duration", |d, cx| matches!(&d.content, Content::Other(p) if p.read(cx).duration().is_some_and(|n| n > 1.0)));
+        window.update(move |d, cx| {
+            std::fs::rename(replacement, src).unwrap();
+            d.run("edit-video", cx);
+        });
+        olo_kit::lint::until_drawn(&window, "Edit Video to finish opening", |d, _| !d.opening_video);
+        let (tx, rx) = std::sync::mpsc::channel();
+        window.update(move |d, _| tx.send(d.video_edit.is_some()).unwrap());
+        let editing = rx.recv_timeout(HANG_GUARD).unwrap();
+        let alerts = answer_alert("“Trip.mp4” changed outside this window.", "OK");
+        window.close();
+        assert!(!editing);
+        assert_eq!(alerts, 1);
+    }
+
+    #[test]
+    fn mp4_regression_late_cancel_keeps_the_published_copy_error_visible() {
+        let _lint = olo_kit::lint::Lint::new();
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("Trip.mp4");
+        video_fixture(&src);
+        let window = open(src, false);
+        loaded(&window, "Trip.mp4");
+        for (error, alerts) in [("cancelled", 0), ("Trip (trimmed) (2).mp4: Input/output error", 1)] {
+            window.update(move |d, cx| {
+                d.trimming = Some(Arc::new(AtomicBool::new(true)));
+                cx.send(DocMsg::Trimmed(d.load_id, Err(error.into())));
+            });
+            olo_kit::lint::until_drawn(&window, "Trim to finish", |d, _| d.trimming.is_none());
+            olo_kit::lint::settle(&window);
+            assert_eq!(answer_alert("The video couldn’t be trimmed.", "OK"), alerts);
+        }
+        window.close();
     }
 
     #[test]

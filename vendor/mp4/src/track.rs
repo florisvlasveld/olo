@@ -2,6 +2,7 @@ use bytes::BytesMut;
 use std::cmp;
 use std::convert::TryFrom;
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::ops::Range;
 use std::time::Duration;
 
 use crate::mp4box::traf::TrafBox;
@@ -88,6 +89,88 @@ impl From<Vp9Config> for TrackConfig {
     }
 }
 
+// Olo: packet addresses and decode times in track order. Keep one
+// address per packet and refer to the existing trun for its other fields.
+#[derive(Debug, Default)]
+struct FragmentIndex {
+    first: Vec<usize>,
+    offsets: Vec<u64>,
+    durations: Vec<SttsEntry>,
+    ticks: u64,
+}
+
+impl FragmentIndex {
+    fn push(
+        &mut self,
+        traf: &TrafBox,
+        base: Option<u64>,
+        media: &[Range<u64>],
+        default_duration: u32,
+    ) -> std::result::Result<(), &'static str> {
+        let run = traf.trun.as_ref().ok_or("missing fragment run")?;
+        if run.sample_count == 0 {
+            return Err("empty fragment run");
+        }
+        if run.sample_sizes.len() != run.sample_count as usize {
+            return Err("missing fragment sample sizes");
+        }
+        if let Some(tfdt) = &traf.tfdt {
+            if tfdt.base_media_decode_time != self.ticks {
+                return Err("non-contiguous fragment times");
+            }
+        }
+
+        // A run is contiguous. Find its mdat once and stop at its end,
+        // even when the next box also holds media.
+        let mut at = base
+            .ok_or("implicit base after the first track fragment")?
+            .checked_add_signed(i64::from(run.data_offset.unwrap_or(0)))
+            .ok_or("fragment data offset overflow")?;
+        let mdat = media
+            .get(media.partition_point(|m| m.end <= at))
+            .filter(|m| m.contains(&at))
+            .ok_or("fragment outside media data")?;
+        self.first.push(self.offsets.len());
+        for &size in &run.sample_sizes {
+            if size == 0 || u64::from(size) > mdat.end - at {
+                return Err("invalid fragment sample size");
+            }
+            self.offsets.push(at);
+            at += u64::from(size);
+        }
+
+        if run.sample_durations.is_empty() {
+            self.add_duration(
+                run.sample_count,
+                traf.tfhd
+                    .default_sample_duration
+                    .unwrap_or(default_duration),
+            )?;
+        } else {
+            for &delta in &run.sample_durations {
+                self.add_duration(1, delta)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn add_duration(&mut self, count: u32, delta: u32) -> std::result::Result<(), &'static str> {
+        if delta == 0 {
+            return Err("zero fragment sample duration");
+        }
+        // The total sample count and each duration fit in u32.
+        self.ticks += u64::from(count) * u64::from(delta);
+        match self.durations.last_mut() {
+            Some(last) if last.sample_delta == delta => last.sample_count += count,
+            _ => self.durations.push(SttsEntry {
+                sample_count: count,
+                sample_delta: delta,
+            }),
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub struct Mp4Track {
     pub trak: TrakBox,
@@ -95,6 +178,10 @@ pub struct Mp4Track {
 
     // Fragmented Tracks Defaults.
     pub default_sample_duration: u32,
+    pub default_sample_description_index: u32,
+    pub(crate) default_sample_flags: u32,
+    fragment_count: u32,
+    fragments: std::result::Result<FragmentIndex, &'static str>,
 }
 
 impl Mp4Track {
@@ -104,6 +191,10 @@ impl Mp4Track {
             trak,
             trafs: Vec::new(),
             default_sample_duration: 0,
+            default_sample_description_index: 1,
+            default_sample_flags: 0,
+            fragment_count: 0,
+            fragments: Ok(FragmentIndex::default()),
         }
     }
 
@@ -230,18 +321,60 @@ impl Mp4Track {
     }
 
     pub fn sample_count(&self) -> u32 {
-        if !self.trafs.is_empty() {
-            let mut sample_count = 0u32;
-            for traf in self.trafs.iter() {
-                if let Some(ref trun) = traf.trun {
-                    sample_count = sample_count
-                        .checked_add(trun.sample_count)
-                        .expect("attempt to sum trun sample_count with overflow");
-                }
-            }
-            sample_count
-        } else {
+        if self.trafs.is_empty() {
             self.trak.mdia.minf.stbl.stsz.sample_count
+        } else {
+            self.fragment_count
+        }
+    }
+
+    // Olo: keep errors on the affected track. Unused tracks need not
+    // have a layout that this reader supports.
+    pub(crate) fn add_fragment(
+        &mut self,
+        traf: &TrafBox,
+        base: Option<u64>,
+        media: &[Range<u64>],
+    ) -> Result<()> {
+        let table = &self.trak.mdia.minf.stbl;
+        if self.trafs.is_empty()
+            && (table.stsz.sample_count != 0
+                || !table.stts.entries.is_empty()
+                || !table.stsc.entries.is_empty()
+                || table.ctts.as_ref().is_some_and(|b| !b.entries.is_empty())
+                || table.stss.as_ref().is_some_and(|b| !b.entries.is_empty())
+                || table.stco.as_ref().is_some_and(|b| !b.entries.is_empty())
+                || table.co64.as_ref().is_some_and(|b| !b.entries.is_empty()))
+        {
+            self.fragments = Err("initial samples and fragments in the same track");
+        }
+        if let Some(run) = &traf.trun {
+            self.fragment_count = self
+                .fragment_count
+                .checked_add(run.sample_count)
+                .ok_or(Error::InvalidData("too many fragment samples"))?;
+        }
+        if let Ok(index) = &mut self.fragments {
+            if let Err(reason) = index.push(traf, base, media, self.default_sample_duration) {
+                self.fragments = Err(reason);
+            }
+        }
+        self.trafs.push(traf.clone());
+        Ok(())
+    }
+
+    fn fragment_index(&self) -> Result<&FragmentIndex> {
+        self.fragments
+            .as_ref()
+            .map_err(|&reason| Error::InvalidData(reason))
+    }
+
+    /// Olo: the same duration runs for sample reads and time-based cuts.
+    pub fn sample_durations(&self) -> Result<&[SttsEntry]> {
+        if self.trafs.is_empty() {
+            Ok(&self.trak.mdia.minf.stbl.stts.entries)
+        } else {
+            Ok(&self.fragment_index()?.durations)
         }
     }
 
@@ -365,59 +498,19 @@ impl Mp4Track {
         ))
     }
 
-    /// return `(traf_idx, sample_idx_in_trun)`
-    fn find_traf_idx_and_sample_idx(&self, sample_id: u32) -> Option<(usize, usize)> {
-        let global_idx = sample_id - 1;
-        let mut offset = 0;
-        for traf_idx in 0..self.trafs.len() {
-            if let Some(trun) = &self.trafs[traf_idx].trun {
-                let sample_count = trun.sample_count;
-                if sample_count > (global_idx - offset) {
-                    return Some((traf_idx, (global_idx - offset) as _));
-                }
-                offset = offset
-                    .checked_add(sample_count)
-                    .expect("attempt to sum trun sample_count with overflow");
-            }
-        }
-        None
-    }
-
     fn sample_size(&self, sample_id: u32) -> Result<u32> {
-        if !self.trafs.is_empty() {
-            if let Some((traf_idx, sample_idx)) = self.find_traf_idx_and_sample_idx(sample_id) {
-                if let Some(size) = self.trafs[traf_idx]
-                    .trun
-                    .as_ref()
-                    .unwrap()
-                    .sample_sizes
-                    .get(sample_idx)
-                {
-                    Ok(*size)
-                } else {
-                    Err(Error::EntryInTrunNotFound(
-                        self.track_id(),
-                        BoxType::TrunBox,
-                        sample_id,
-                    ))
-                }
-            } else {
-                Err(Error::BoxInTrafNotFound(self.track_id(), BoxType::TrafBox))
-            }
+        let stsz = &self.trak.mdia.minf.stbl.stsz;
+        if stsz.sample_size > 0 {
+            return Ok(stsz.sample_size);
+        }
+        if let Some(size) = stsz.sample_sizes.get(sample_id as usize - 1) {
+            Ok(*size)
         } else {
-            let stsz = &self.trak.mdia.minf.stbl.stsz;
-            if stsz.sample_size > 0 {
-                return Ok(stsz.sample_size);
-            }
-            if let Some(size) = stsz.sample_sizes.get(sample_id as usize - 1) {
-                Ok(*size)
-            } else {
-                Err(Error::EntryInStblNotFound(
-                    self.track_id(),
-                    BoxType::StszBox,
-                    sample_id,
-                ))
-            }
+            Err(Error::EntryInStblNotFound(
+                self.track_id(),
+                BoxType::StszBox,
+                sample_id,
+            ))
         }
     }
 
@@ -435,76 +528,53 @@ impl Mp4Track {
     }
 
     fn sample_offset(&self, sample_id: u32) -> Result<u64> {
-        if !self.trafs.is_empty() {
-            if let Some((traf_idx, _sample_idx)) = self.find_traf_idx_and_sample_idx(sample_id) {
-                Ok(self.trafs[traf_idx].tfhd.base_data_offset.unwrap_or(0))
-            } else {
-                Err(Error::BoxInTrafNotFound(self.track_id(), BoxType::TrafBox))
-            }
-        } else {
-            let stsc_index = self.stsc_index(sample_id)?;
+        let stsc_index = self.stsc_index(sample_id)?;
 
-            let stsc = &self.trak.mdia.minf.stbl.stsc;
-            let stsc_entry = stsc.entries.get(stsc_index).unwrap();
+        let stsc = &self.trak.mdia.minf.stbl.stsc;
+        let stsc_entry = stsc.entries.get(stsc_index).unwrap();
 
-            let first_chunk = stsc_entry.first_chunk;
-            let first_sample = stsc_entry.first_sample;
-            let samples_per_chunk = stsc_entry.samples_per_chunk;
+        let first_chunk = stsc_entry.first_chunk;
+        let first_sample = stsc_entry.first_sample;
+        let samples_per_chunk = stsc_entry.samples_per_chunk;
 
-            let chunk_id = sample_id
-                .checked_sub(first_sample)
-                .map(|n| n / samples_per_chunk)
-                .and_then(|n| n.checked_add(first_chunk))
-                .ok_or(Error::InvalidData(
-                    "attempt to calculate stsc chunk_id with overflow",
-                ))?;
+        let chunk_id = sample_id
+            .checked_sub(first_sample)
+            .map(|n| n / samples_per_chunk)
+            .and_then(|n| n.checked_add(first_chunk))
+            .ok_or(Error::InvalidData(
+                "attempt to calculate stsc chunk_id with overflow",
+            ))?;
 
-            let chunk_offset = self.chunk_offset(chunk_id)?;
+        let chunk_offset = self.chunk_offset(chunk_id)?;
 
-            let first_sample_in_chunk = sample_id - (sample_id - first_sample) % samples_per_chunk;
+        let first_sample_in_chunk = sample_id - (sample_id - first_sample) % samples_per_chunk;
 
-            let mut sample_offset = 0;
-            for i in first_sample_in_chunk..sample_id {
-                sample_offset += self.sample_size(i)?;
-            }
-
-            Ok(chunk_offset + sample_offset as u64)
+        let mut sample_offset = 0;
+        for i in first_sample_in_chunk..sample_id {
+            sample_offset += self.sample_size(i)?;
         }
+
+        Ok(chunk_offset + sample_offset as u64)
     }
 
     fn sample_time(&self, sample_id: u32) -> Result<(u64, u32)> {
-        let stts = &self.trak.mdia.minf.stbl.stts;
-
-        let mut sample_count: u32 = 1;
-        let mut elapsed = 0;
-
-        if !self.trafs.is_empty() {
-            let start_time = ((sample_id - 1) * self.default_sample_duration) as u64;
-            Ok((start_time, self.default_sample_duration))
-        } else {
-            for entry in stts.entries.iter() {
-                let new_sample_count =
-                    sample_count
-                        .checked_add(entry.sample_count)
-                        .ok_or(Error::InvalidData(
-                            "attempt to sum stts entries sample_count with overflow",
-                        ))?;
-                if sample_id < new_sample_count {
-                    let start_time =
-                        (sample_id - sample_count) as u64 * entry.sample_delta as u64 + elapsed;
-                    return Ok((start_time, entry.sample_delta));
-                }
-
-                sample_count = new_sample_count;
-                elapsed += entry.sample_count as u64 * entry.sample_delta as u64;
+        let mut index = sample_id
+            .checked_sub(1)
+            .ok_or(Error::InvalidData("sample ids start at one"))?;
+        let mut elapsed = 0u64;
+        for entry in self.sample_durations()? {
+            let delta = u64::from(entry.sample_delta);
+            if index < entry.sample_count {
+                return Ok((elapsed + u64::from(index) * delta, entry.sample_delta));
             }
-
-            Err(Error::EntryInStblNotFound(
-                self.track_id(),
-                BoxType::SttsBox,
-                sample_id,
-            ))
+            index -= entry.sample_count;
+            elapsed += u64::from(entry.sample_count) * delta;
         }
+        Err(Error::EntryInStblNotFound(
+            self.track_id(),
+            BoxType::SttsBox,
+            sample_id,
+        ))
     }
 
     fn sample_rendering_offset(&self, sample_id: u32) -> i32 {
@@ -518,11 +588,6 @@ impl Mp4Track {
     }
 
     fn is_sync_sample(&self, sample_id: u32) -> bool {
-        if !self.trafs.is_empty() {
-            let sample_sizes_count = self.sample_count() / self.trafs.len() as u32;
-            return sample_id == 1 || sample_id % sample_sizes_count == 0;
-        }
-
         if let Some(ref stss) = self.trak.mdia.minf.stbl.stss {
             stss.entries.binary_search(&sample_id).is_ok()
         } else {
@@ -530,30 +595,76 @@ impl Mp4Track {
         }
     }
 
+    // Olo: resolve all fragment fields from the same run and local packet.
+    fn fragment_sample(&self, index: usize) -> Result<(u64, u32, i32, bool)> {
+        let fragments = self.fragment_index()?;
+        let offset = *fragments
+            .offsets
+            .get(index)
+            .ok_or(Error::InvalidData("fragment sample not found"))?;
+        // The first run starts at zero and each indexed run has at least one packet.
+        let which = fragments.first.partition_point(|&first| first <= index) - 1;
+        let i = index - fragments.first[which];
+        let traf = &self.trafs[which];
+        let run = traf
+            .trun
+            .as_ref()
+            .ok_or(Error::BoxNotFound(BoxType::TrunBox))?;
+        let flags = run
+            .sample_flags
+            .get(i)
+            .copied()
+            .or(if i == 0 { run.first_sample_flags } else { None })
+            .or(traf.tfhd.default_sample_flags)
+            .unwrap_or(self.default_sample_flags);
+        let depends_on = (flags >> 24) & 3;
+        let sync = flags & 0x0001_0000 == 0 && matches!(depends_on, 0 | 2);
+        let cts = run.sample_cts.get(i).copied().unwrap_or(0);
+        let rendering_offset = match run.version {
+            0 => i32::try_from(cts)
+                .map_err(|_| Error::InvalidData("fragment composition offset too large"))?,
+            1 => cts as i32,
+            v => return Err(Error::UnsupportedBoxVersion(BoxType::TrunBox, v)),
+        };
+        Ok((offset, run.sample_sizes[i], rendering_offset, sync))
+    }
+
     pub(crate) fn read_sample<R: Read + Seek>(
         &self,
         reader: &mut R,
         sample_id: u32,
     ) -> Result<Option<Mp4Sample>> {
-        let sample_offset = match self.sample_offset(sample_id) {
-            Ok(offset) => offset,
-            Err(Error::EntryInStblNotFound(_, _, _)) => return Ok(None),
-            Err(err) => return Err(err),
-        };
-        let sample_size = match self.sample_size(sample_id) {
-            Ok(size) => size,
-            Err(Error::EntryInStblNotFound(_, _, _)) => return Ok(None),
-            Err(err) => return Err(err),
+        let index = sample_id
+            .checked_sub(1)
+            .ok_or(Error::InvalidData("sample ids start at one"))?;
+        let (sample_offset, sample_size, rendering_offset, is_sync) = if self.trafs.is_empty() {
+            let sample_offset = match self.sample_offset(sample_id) {
+                Ok(offset) => offset,
+                Err(Error::EntryInStblNotFound(_, _, _)) => return Ok(None),
+                Err(err) => return Err(err),
+            };
+            let sample_size = match self.sample_size(sample_id) {
+                Ok(size) => size,
+                Err(Error::EntryInStblNotFound(_, _, _)) => return Ok(None),
+                Err(err) => return Err(err),
+            };
+
+            (
+                sample_offset,
+                sample_size,
+                self.sample_rendering_offset(sample_id),
+                self.is_sync_sample(sample_id),
+            )
+        } else {
+            self.fragment_sample(index as usize)?
         };
 
         let mut buffer = vec![0x0u8; sample_size as usize];
         reader.seek(SeekFrom::Start(sample_offset))?;
         reader.read_exact(&mut buffer)?;
 
-        let (start_time, duration) = self.sample_time(sample_id).unwrap(); // XXX
-        let rendering_offset = self.sample_rendering_offset(sample_id);
-        let is_sync = self.is_sync_sample(sample_id);
-
+        // Olo: a readable sample can have no corresponding stts entry.
+        let (start_time, duration) = self.sample_time(sample_id)?;
         Ok(Some(Mp4Sample {
             start_time,
             duration,

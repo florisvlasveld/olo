@@ -95,7 +95,7 @@ pub fn made_by_olo(path: &std::path::Path) -> bool {
         let n = std::fs::File::open(path).and_then(|mut f| std::io::Read::read(&mut f, &mut head)).unwrap_or(0);
         return head[..n].windows(OLO_SAYS.len()).any(|w| w == OLO_SAYS);
     }
-    trim::moov(path).is_some_and(|moov| trim::find(&moov, b"udta").and_then(|u| trim::find(u, OLO_MARK)).is_some())
+    trim::moov(path).is_some_and(|moov| trim::marked(&moov))
 }
 
 /// The comment marking a GIF Olo's (for `gif::from_mp4`).
@@ -712,7 +712,7 @@ impl Mp4 {
     }
 }
 
-/// An MP4's sound track: AAC access units of `aac::FRAME` samples each.
+/// An MP4's AAC sound track. A cut can end partway through a packet.
 struct Audio {
     /// AudioSpecificConfig.
     config: Vec<u8>,
@@ -723,6 +723,13 @@ struct Audio {
     bitrate: u32,
     offsets: Vec<u64>,
     sizes: Vec<u32>,
+    runs: Vec<(u32, u32)>,
+}
+
+impl Audio {
+    fn duration(&self) -> u32 {
+        self.runs.iter().fold(0u32, |ticks, &(count, delta)| ticks.saturating_add(count.saturating_mul(delta)))
+    }
 }
 
 impl Mp4 {
@@ -910,13 +917,18 @@ impl Mp4 {
     /// A sound track too, of the access units of the encoder `track`
     /// describes (`add_sound`).
     pub fn with_sound(&mut self, track: &aac::Track, rate: u32, bitrate: u32) {
-        self.audio = Some(Audio { config: track.config.clone(), rate, channels: track.channels, delay: track.delay, bitrate, offsets: Vec::new(), sizes: Vec::new() });
+        self.audio = Some(Audio { config: track.config.clone(), rate, channels: track.channels, delay: track.delay, bitrate, offsets: Vec::new(), sizes: Vec::new(), runs: Vec::new() });
     }
 
     /// One AAC access unit (`aac::FRAME` samples) of the sound track.
     pub fn add_sound(&mut self, au: &[u8]) -> std::io::Result<()> {
+        self.add_sound_for(au, aac::FRAME as u32)
+    }
+
+    fn add_sound_for(&mut self, au: &[u8], ticks: u32) -> std::io::Result<()> {
         let Some(a) = self.audio.as_mut() else { return Ok(()) };
         self.file.write_all(au)?;
+        add_duration(&mut a.runs, ticks);
         a.offsets.push(self.at);
         a.sizes.push(au.len() as u32);
         self.at += au.len() as u64;
@@ -959,7 +971,13 @@ impl Mp4 {
     /// [`Mp4::finish`], the file given back, whole and synced: what it is
     /// (its identity) read from it, never from its name, which another may
     /// have taken by then.
-    pub fn finish_file(mut self) -> std::io::Result<File> {
+    pub fn finish_file(self) -> std::io::Result<File> {
+        self.finish_with_audio_limit(u32::MAX)
+    }
+
+    // Trim can round the final picture down to an earlier movie tick.
+    // Cap the audio edit there without losing the packet's media ticks.
+    fn finish_with_audio_limit(mut self, audio_limit: u32) -> std::io::Result<File> {
         // Each sample entry from its first sample (one with none left out),
         // one the same as the one before joined to it.
         let mut entries = std::mem::take(&mut self.entries);
@@ -977,10 +995,11 @@ impl Mp4 {
         let u32b = |v: u32| v.to_be_bytes().to_vec();
         let u16b = |v: u16| v.to_be_bytes().to_vec();
         let matrix: Vec<u8> = [0x10000u32, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].iter().flat_map(|v| v.to_be_bytes()).collect();
-        // The sound's length, its priming cut, in the movie's ticks.
+        // Cover the last partial packet even on a coarse movie clock.
+        // The audio sample table still gives a recut the exact end.
         let sound = self.audio.as_ref().filter(|a| !a.sizes.is_empty()).map(|a| {
-            let samples = (a.sizes.len() as u64 * aac::FRAME as u64).saturating_sub(u64::from(a.delay));
-            (samples * u64::from(self.timescale) / u64::from(a.rate.max(1))).min(u64::from(u32::MAX)) as u32
+            let samples = u64::from(a.duration().saturating_sub(a.delay));
+            (samples * u64::from(self.timescale)).div_ceil(u64::from(a.rate.max(1))).min(u64::from(audio_limit)) as u32
         });
         // (What's before an edit list's start isn't shown.)
         let shown = duration.saturating_sub(self.start);
@@ -998,12 +1017,9 @@ impl Mp4 {
         // Durations, run by run.
         let mut runs: Vec<(u32, u32)> = Vec::new();
         for &d in &self.durations {
-            match runs.last_mut() {
-                Some((count, delta)) if *delta == d => *count += 1,
-                _ => runs.push((1, d)),
-            }
+            add_duration(&mut runs, d);
         }
-        let stts = full(b"stts", 0, &[u32b(runs.len() as u32), runs.iter().flat_map(|(c, d)| [c.to_be_bytes(), d.to_be_bytes()].concat()).collect()].concat());
+        let stts = time_table(&runs);
         let stss = full(b"stss", 0, &[u32b(self.keys.len() as u32), self.keys.iter().flat_map(|k| k.to_be_bytes()).collect()].concat());
         // Each sample a chunk of its own, where it is in the file; each
         // entry's from its first.
@@ -1016,7 +1032,7 @@ impl Mp4 {
         let dinf = bx(b"dinf", &full(b"dref", 0, &[u32b(1), full(b"url ", 1, &[])].concat()));
         let minf = bx(b"minf", &[vmhd, dinf, stbl].concat());
         let mdia = bx(b"mdia", &[mdhd, hdlr, minf].concat());
-        let edts = if self.start > 0 { bx(b"edts", &full(b"elst", 0, &[u32b(1), u32b(shown), u32b(self.start), u16b(1), u16b(0)].concat())) } else { Vec::new() };
+        let edts = if self.start > 0 { edit_list(shown, self.start) } else { Vec::new() };
         let trak = bx(b"trak", &[tkhd, edts, mdia].concat());
         let sound_trak = match (&self.audio, sound) {
             (Some(a), Some(length)) => sound_track(a, length, &matrix),
@@ -1056,17 +1072,47 @@ impl Mp4 {
     }
 }
 
+fn add_duration(runs: &mut Vec<(u32, u32)>, ticks: u32) {
+    match runs.last_mut() {
+        Some((count, delta)) if *delta == ticks => *count += 1,
+        _ => runs.push((1, ticks)),
+    }
+}
+
+fn time_table(runs: &[(u32, u32)]) -> Vec<u8> {
+    let mut body = (runs.len() as u32).to_be_bytes().to_vec();
+    for &(count, delta) in runs {
+        body.extend(count.to_be_bytes());
+        body.extend(delta.to_be_bytes());
+    }
+    full(b"stts", 0, &body)
+}
+
+/// The media start is signed. Version 1 gives it and the segment duration 64 bits each.
+fn edit_list(length: u32, start: u32) -> Vec<u8> {
+    let wide = start > i32::MAX as u32;
+    let mut body = 1u32.to_be_bytes().to_vec();
+    if wide {
+        body.extend(u64::from(length).to_be_bytes());
+        body.extend(i64::from(start).to_be_bytes());
+    } else {
+        body.extend(length.to_be_bytes());
+        body.extend(start.to_be_bytes());
+    }
+    body.extend(0x1_0000u32.to_be_bytes()); // Normal playback rate (16.16).
+    bx(b"edts", &full(b"elst", u32::from(wide) << 24, &body))
+}
+
 /// The sound track's `trak`: AAC in `mp4a`, its priming cut by an edit
 /// list, `length` long in the movie's ticks.
 fn sound_track(a: &Audio, length: u32, matrix: &[u8]) -> Vec<u8> {
     let u32b = |v: u32| v.to_be_bytes().to_vec();
     let u16b = |v: u16| v.to_be_bytes().to_vec();
     let n = a.sizes.len() as u32;
-    let media = n.saturating_mul(aac::FRAME as u32);
+    let media = a.duration();
     let tkhd = full(b"tkhd", 3, &[u32b(0), u32b(0), u32b(2), u32b(0), u32b(length), vec![0; 8], u16b(0), u16b(1), u16b(0x0100), u16b(0), matrix.to_vec(), u32b(0), u32b(0)].concat());
     // Played from after the encoder's priming.
-    let elst = full(b"elst", 0, &[u32b(1), u32b(length), u32b(a.delay), u16b(1), u16b(0)].concat());
-    let edts = bx(b"edts", &elst);
+    let edts = edit_list(length, a.delay);
     let mdhd = full(b"mdhd", 0, &[u32b(0), u32b(0), u32b(a.rate), u32b(media), u16b(0x55c4), u16b(0)].concat());
     let hdlr = full(b"hdlr", 0, &[u32b(0), b"soun".to_vec(), vec![0; 12], b"Olo sound\0".to_vec()].concat());
     // The decoder's configuration: an ES descriptor holding a decoder
@@ -1079,7 +1125,7 @@ fn sound_track(a: &Audio, length: u32, matrix: &[u8]) -> Vec<u8> {
     let esds = full(b"esds", 0, &es);
     let mp4a = bx(b"mp4a", &[vec![0; 6], u16b(1), vec![0; 8], u16b(a.channels as u16), u16b(16), u16b(0), u16b(0), u32b(a.rate << 16), esds].concat());
     let stsd = full(b"stsd", 0, &[u32b(1), mp4a].concat());
-    let stts = full(b"stts", 0, &[u32b(1), u32b(n), u32b(aac::FRAME as u32)].concat());
+    let stts = time_table(&a.runs);
     let stsc = full(b"stsc", 0, &[u32b(1), u32b(1), u32b(1), u32b(1)].concat());
     let stsz = full(b"stsz", 0, &[u32b(0), u32b(n), a.sizes.iter().flat_map(|s| s.to_be_bytes()).collect()].concat());
     let co64 = full(b"co64", 0, &[u32b(n), a.offsets.iter().flat_map(|o| o.to_be_bytes()).collect()].concat());

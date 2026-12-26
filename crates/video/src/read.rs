@@ -6,14 +6,16 @@
 //! entries (another encoder's stream, where a recording's failed).
 
 use std::{
-    fs::File,
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// An MP4's video track (H.264, HEVC or AV1), read sample by sample.
 pub struct Video {
-    path: std::path::PathBuf,
+    reader: Mutex<crate::trim::Reader>,
     track: u32,
     pub width: u32,
     pub height: u32,
@@ -66,11 +68,8 @@ enum Start {
 
 impl Video {
     pub fn open(path: &Path) -> Result<Video, String> {
-        let f = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let size = f.metadata().map_err(|e| e.to_string())?.len();
-        let reader = mp4::Mp4Reader::read_header(std::io::BufReader::new(f), size).map_err(|e| format!("not a video Olo can read: {e}"))?;
-        let (&track, t) = reader.tracks().iter().find(|(_, t)| t.track_type().ok() == Some(mp4::TrackType::Video)).ok_or("no video in it")?;
-        let entries = crate::trim::video_entries(path).ok_or("not a video Olo makes GIFs of (H.264, HEVC or AV1)")?;
+        let crate::trim::Movie { reader, track, entries, .. } = crate::trim::Movie::open(path)?;
+        let t = &reader.tracks()[&track];
         let later = entries.iter().skip(1).filter_map(|(from, e)| Some((*from, entry_sets(e)?))).collect();
         let entry = entries.into_iter().next().map(|(_, e)| e).ok_or("no video entry")?;
         // (A visual sample entry: 8 bytes of header and 78 of fields, then
@@ -79,18 +78,14 @@ impl Video {
         let start = match &entry[4..8] {
             b"hvc1" | b"hev1" => Start::Hevc(config(b"hvcC").ok_or("an HEVC video without its configuration")?),
             b"av01" => Start::Av1(config(b"av1C").and_then(|c| c.get(4..).map(<[u8]>::to_vec)).ok_or("an AV1 video without its configuration")?),
-            _ => {
-                let mut params = Vec::new();
-                for set in [t.sequence_parameter_set().ok(), t.picture_parameter_set().ok()].into_iter().flatten() {
-                    params.extend_from_slice(&[0, 0, 0, 1]);
-                    params.extend_from_slice(set);
-                }
-                Start::H264(params)
-            }
+            _ => Start::H264(entry_sets(&entry).ok_or("an H.264 video without its configuration")?),
         };
-        let (width, height) = (u32::from(u16::from_be_bytes([entry[32], entry[33]])), u32::from(u16::from_be_bytes([entry[34], entry[35]])));
+        let (width, height) = crate::trim::dimensions(&entry);
+        if t.timescale() == 0 {
+            return Err("a movie or track clock is missing".into());
+        }
         let (timescale, samples, duration) = (t.timescale(), t.sample_count(), t.duration().as_millis() as u64);
-        Ok(Video { path: path.to_path_buf(), track, width, height, timescale, samples, duration, start, later })
+        Ok(Video { reader: Mutex::new(reader), track, width, height, timescale, samples, duration, start, later })
     }
 
     /// Whether sample `i` starts a stream (the first, or a later sample
@@ -117,7 +112,6 @@ impl Video {
     /// Each picture in order, full size (RGB), with when it shows from
     /// and till (seconds; the last held to the video's end).
     pub fn each_picture(&self, cancel: &AtomicBool, f: &mut dyn FnMut(f64, f64, &[u8]) -> Result<(), String>) -> Result<(), String> {
-        let mut r = self.reopen()?;
         let mut dec = Decoder::new(&self.start)?;
         let mut rgb = vec![0u8; self.width as usize * self.height as usize * 3];
         let scale = f64::from(self.timescale.max(1));
@@ -128,7 +122,7 @@ impl Video {
             if cancel.load(Ordering::Relaxed) {
                 return Err("cancelled".into());
             }
-            let Some(s) = r.read_sample(self.track, i).map_err(|e| e.to_string())? else { break };
+            let Some(s) = self.sample(i)? else { break };
             let fresh = self.fresh(&mut dec, i);
             let (from, to) = (s.start_time as f64 / scale, (s.start_time + u64::from(s.duration)) as f64 / scale);
             if dec.decode(&s.bytes, fresh, (self.width, self.height), &mut rgb)? {
@@ -181,8 +175,6 @@ impl Video {
     /// (RGBA), in order: a sample is decoded once and given for every
     /// moment it's on screen.
     pub fn each_shown(&self, fps: u32, ow: u32, oh: u32, cancel: &AtomicBool, f: &mut dyn FnMut(usize, &[u8]) -> Result<(), String>) -> Result<(), String> {
-        // (A reader of its own: the file read again from the start.)
-        let mut r = self.reopen()?;
         let mut dec = Decoder::new(&self.start)?;
         let shown = ((self.seconds() * f64::from(fps)).ceil() as usize).max(1);
         let mut rgb = vec![0u8; self.width as usize * self.height as usize * 3];
@@ -193,7 +185,7 @@ impl Video {
             if cancel.load(Ordering::Relaxed) {
                 return Err("cancelled".into());
             }
-            let Some(s) = r.read_sample(self.track, i).map_err(|e| e.to_string())? else { break };
+            let Some(s) = self.sample(i)? else { break };
             let fresh = self.fresh(&mut dec, i);
             if dec.decode(&s.bytes, fresh, (self.width, self.height), &mut rgb)? {
                 shrink(&rgb, self.width as usize, self.height as usize, &mut small, ow as usize, oh as usize);
@@ -218,11 +210,9 @@ impl Video {
         Ok(())
     }
 
-    /// A reader of its own, from the start.
-    fn reopen(&self) -> Result<mp4::Mp4Reader<std::io::BufReader<File>>, String> {
-        let f = File::open(&self.path).map_err(|e| e.to_string())?;
-        let size = f.metadata().map_err(|e| e.to_string())?.len();
-        mp4::Mp4Reader::read_header(std::io::BufReader::new(f), size).map_err(|e| e.to_string())
+    // A read seeks to the sample. Release the reader before decoding or calling the client.
+    fn sample(&self, i: u32) -> Result<Option<mp4::Mp4Sample>, String> {
+        self.reader.lock().unwrap_or_else(|e| e.into_inner()).read_sample(self.track, i).map_err(|e| e.to_string())
     }
 }
 
@@ -413,11 +403,10 @@ pub(crate) fn tests_open(path: &Path) -> Result<Opened, String> {
 impl Opened {
     pub(crate) fn each_decoded(&self, f: &mut dyn FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
         let v = &self.0;
-        let mut r = v.reopen()?;
         let mut dec = Decoder::new(&v.start)?;
         let mut rgb = vec![0u8; v.width as usize * v.height as usize * 3];
         for i in 1..=v.samples {
-            let Some(s) = r.read_sample(v.track, i).map_err(|e| e.to_string())? else { break };
+            let Some(s) = v.sample(i)? else { break };
             let fresh = v.fresh(&mut dec, i);
             if dec.decode(&s.bytes, fresh, (v.width, v.height), &mut rgb)? {
                 f(&rgb)?;

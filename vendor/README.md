@@ -187,6 +187,22 @@ in the workspace `Cargo.toml`. Drop each one once upstream has the fix.
   `avc1.rs`, `hev1.rs` and `vp09.rs`, marked "Olo:") looks through the
   entry's boxes for it. Its sample-file doc example fails as published
   (the file isn't in the crate).
+  In `src/track.rs`, `read_sample` returns the timing error when a
+  readable packet has no `stts` entry. For fragmented files,
+  `src/mp4box/mvex.rs` keeps every `trex` and writes them back in an
+  `mvex` box. The writer used to label that box `mdia`. In `src/reader.rs`,
+  each track gets its default duration, flags and sample description by ID.
+  The reader records the start of each `moof` and the byte range of
+  each `mdat` payload.
+  `src/track.rs` uses the packet duration from `trun`, then the
+  fragment default from `tfhd`, then the track default. Sample reads
+  and Trim use the same duration runs and count ticks in 64 bits.
+  The reader checks each packet's address against its `mdat`, including
+  the signed run offset and the sizes of earlier packets. It reads sync
+  flags and composition offsets from the fragment. It requires explicit
+  packet sizes in `trun` and rejects ambiguous base addresses and tracks
+  with both initial samples and fragments. In `src/mp4box/traf.rs` it
+  rejects a second `trun` in a `traf` to avoid losing the first run.
 - **taffy 0.9.0** (MIT): layout for a tree kept from one layout to the
   next went wrong when part of it was laid out again (a tree built anew
   for every frame never meets it; olo-interface keeps its tree). Two
