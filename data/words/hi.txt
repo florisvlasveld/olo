@@ -32218,6 +32218,9 @@ Private
 Private Window
 निजी विंडो
 
+Private window
+निजी विंडो
+
 Property
 गुण
 

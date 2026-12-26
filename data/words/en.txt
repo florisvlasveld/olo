@@ -10636,6 +10636,7 @@ Privacy Shield
 Privacy Shield is unavailable for this page.
 Private
 Private Window
+Private window
 Property
 Protected page
 Put tabs to sleep after

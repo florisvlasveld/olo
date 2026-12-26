@@ -32217,6 +32217,9 @@ Privé
 Private Window
 Privévenster
 
+Private window
+Privévenster
+
 Property
 Eigenschap
 

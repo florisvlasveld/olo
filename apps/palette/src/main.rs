@@ -868,8 +868,9 @@ impl Palette {
         self.stop_asking();
         let n = ASKS.fetch_add(1, Ordering::Relaxed) + 1;
         let cancel = Arc::new(AtomicBool::new(false));
-        // (The window it was opened over, to say where it was asked.)
-        let front = self.front.as_ref().and_then(|w| Some((w.pid? as u32, w.surface?)));
+        // (The window it was opened over, to say where it was asked: not
+        // a private one, which sends nothing off this computer.)
+        let front = self.front.as_ref().filter(|w| !w.private).and_then(|w| Some((w.pid? as u32, w.surface?)));
         ask::ask(n, question.clone(), history.clone(), front, cancel.clone(), olo_kit::proxy());
         self.answer = Some(answer::Answering::new(n, question.clone(), history, cancel));
         self.show_question(cx);

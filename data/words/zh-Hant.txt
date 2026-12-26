@@ -31912,6 +31912,9 @@ Private
 Private Window
 私密視窗
 
+Private window
+私密視窗
+
 Property
 屬性
 

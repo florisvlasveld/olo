@@ -581,7 +581,9 @@ impl IpcState {
                 .iter()
                 .filter(|w| mine(w) || (focus && w.focused))
                 .inspect(|w| {
-                    (w.id, w.pid, w.focused && focus).hash(&mut hash);
+                    // (The focused window turning private, or back, is
+                    // news for those that follow the focus alone.)
+                    (w.id, w.pid, w.focused && focus, w.focused && focus && w.private).hash(&mut hash);
                     if mine(w) {
                         (w.surface, w.workspace, &w.output, w.minimized, w.behind, w.all_workspaces).hash(&mut hash);
                     }

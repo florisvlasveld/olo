@@ -202,6 +202,17 @@ pub enum Shown {
     Screen { name: String },
 }
 
+impl Shown {
+    /// Window `id`, named by `title`, or by `private_name` (“Private
+    /// window” in the person's words) when the window is private
+    /// ([`crate::WindowInfo::private`]). A private window's title is
+    /// kept off the command line and out of `olo-airplay`'s status file,
+    /// which Deskbar's tray reads.
+    pub fn window(id: u64, title: &str, private: bool, private_name: &str) -> Shown {
+        Shown::Window { id, title: if private { private_name } else { title }.to_owned() }
+    }
+}
+
 /// The command that shows `what` on `receiver` ([`Paired::key`], or a
 /// name), with its sound (there and not here), and tells the person if it
 /// couldn't: what "Show on AirPlay" runs.
@@ -281,7 +292,8 @@ mod tests {
     #[test]
     fn a_showing_asked_for_in_words_and_menus() {
         let on = "AA:BB:CC:DD:EE:FF";
-        assert_eq!(show_command(on, &Shown::Window { id: 42, title: "Ben's notes".into() }), r"olo-airplay show --notify --on 'AA:BB:CC:DD:EE:FF' --window 42 --title 'Ben'\''s notes'");
+        assert_eq!(show_command(on, &Shown::window(42, "Ben's notes", false, "Private window")), r"olo-airplay show --notify --on 'AA:BB:CC:DD:EE:FF' --window 42 --title 'Ben'\''s notes'");
+        assert_eq!(show_command(on, &Shown::window(42, "Ben's notes", true, "Private window")), "olo-airplay show --notify --on 'AA:BB:CC:DD:EE:FF' --window 42 --title 'Private window'");
         assert_eq!(show_command(on, &Shown::Display { name: None, title: String::new() }), "olo-airplay show --notify --on 'AA:BB:CC:DD:EE:FF'");
         assert_eq!(
             show_command(on, &Shown::Display { name: Some("eDP-1".into()), title: "Display 1".into() }),

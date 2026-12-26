@@ -41,6 +41,7 @@ impl Browser {
         let (width, height) = player_size(width, height);
         let title = if profile.private { tr("Video (Private)") } else { tr("Picture in Picture") };
         let options = WindowOptions::new(title, width, height).min_size(300., 166.).floating();
+        let options = if profile.private { options.private() } else { options };
         let window = olo_kit::open_window(options, move |cx| {
             agent::protect(cx, profile.private);
             profile.register_player(id.window, cx.messenger());

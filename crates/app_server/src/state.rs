@@ -843,7 +843,9 @@ impl<BackendData: Backend> smithay::wayland::xdg_toplevel_icon::XdgToplevelIconH
 
 /// xdg-toplevel-tag: what a window is to its app; one tagged `floating`
 /// (the kit's `WindowOptions::floating`) floats, never tiled
-/// (`AnvilState::floats`). Kept with its surface.
+/// (`AnvilState::floats`), and one tagged `private` is listed private
+/// (`AnvilState::is_private`) from the window list's next change on. Kept
+/// with its surface.
 impl<BackendData: Backend> smithay::wayland::xdg_toplevel_tag::XdgToplevelTagHandler for AnvilState<BackendData> {
     fn set_tag(&mut self, _toplevel: smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel, _tag: String) {
         self.check_window_names();

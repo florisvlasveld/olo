@@ -1328,6 +1328,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                     frame: frame(c.to),
                     letter: c.letter.map(|l| l.to_ascii_uppercase().to_string()),
                     chosen: o.chosen() == Some(c.window.id()),
+                    private: self.is_private(&c.window),
                 })
                 .collect(),
         }

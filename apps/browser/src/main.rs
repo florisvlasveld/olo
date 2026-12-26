@@ -140,8 +140,10 @@ impl Application {
         };
         let title = if profile.private { tr("Browser (Private)") } else { tr("Browser") };
         // The title changes with navigation. Only the ordinary session
-        // restores an ID. A new private window gets a fresh key.
+        // restores an ID. A new private window gets a fresh key, and is
+        // listed private from its first appearance.
         let options = WindowOptions::new(title, 1024., 692.).min_size(320., 184.).restore_key(format!("window-{id}"));
+        let options = if profile.private { options.private() } else { options };
         self.moves.opened(id, &profile.folder, profile.private);
         let window = olo_kit::open_window(options, move |cx| Browser::new(id, profile, open, cx));
         self.windows.insert(id, window);
@@ -210,7 +212,8 @@ impl Application {
                     manager.with(|cx| cx.activate_window());
                 } else {
                     let number = profile.number;
-                    let handle = olo_kit::open_window(tasks::Manager::options(), move |cx| tasks::Manager::new(&profile, cx));
+                    let options = if profile.private { tasks::Manager::options().private() } else { tasks::Manager::options() };
+                    let handle = olo_kit::open_window(options, move |cx| tasks::Manager::new(&profile, cx));
                     self.managers.insert(number, handle);
                 }
             }

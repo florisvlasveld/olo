@@ -56,6 +56,8 @@ mod stats;
 mod style;
 mod styled;
 mod svg_renderer;
+#[cfg(test)]
+mod tag_tests;
 mod text_system;
 mod tree;
 mod util;

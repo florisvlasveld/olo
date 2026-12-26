@@ -31912,6 +31912,9 @@ Private
 Private Window
 プライベートウィンドウ
 
+Private window
+プライベートウィンドウ
+
 Property
 プロパティ
 

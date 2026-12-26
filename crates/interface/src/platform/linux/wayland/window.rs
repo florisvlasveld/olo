@@ -2384,6 +2384,13 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
+    fn set_toplevel_tag(&self, tag: &str) {
+        let state = self.borrow();
+        if let (Some(tags), Some(toplevel)) = (&state.globals.toplevel_tags, &state.toplevel) {
+            tags.set_toplevel_tag(toplevel, tag.to_owned());
+        }
+    }
+
     fn on_hdr_display(&self) -> bool {
         self.borrow().outputs.values().any(|o| o.name.as_deref().is_some_and(crate::text_system::display_hdr))
     }

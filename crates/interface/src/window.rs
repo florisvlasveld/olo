@@ -322,6 +322,12 @@ pub(crate) struct WindowCore {
     /// Sight watches marked since the last commit
     /// (`WindowCx::mark_sight`): they go with the next one.
     pub(crate) sight_marks: Vec<u64>,
+    /// Its xdg-toplevel-tag words, as last set
+    /// (`WindowSpec::toplevel_tag` at first), and those set since the
+    /// last commit to go out after a frame of the next
+    /// (`WindowCx::set_toplevel_tag_after_frame`).
+    pub(crate) toplevel_tag: String,
+    pub(crate) tag_after_frame: Option<String>,
     pub(crate) held_since: Option<Instant>,
     pub(crate) pace: Arc<crate::stage::FramePace>,
     /// When what moves with time is drawn again.
@@ -623,6 +629,7 @@ pub(crate) fn open<V: View>(
     let link = WindowLink { looper: looper.handle(), id };
     let shell = params.layer_shell.is_some() || matches!(params.kind, crate::WindowKind::LayerShell | crate::WindowKind::SessionLock);
     let offscreen = matches!(params.kind, crate::WindowKind::Offscreen { .. });
+    let tag = params.toplevel_tag.clone().unwrap_or_default();
     let asked = Instant::now();
     let opened = display.open_window(id, params, link)?;
     if crate::stats::frame_phases() {
@@ -632,6 +639,7 @@ pub(crate) fn open<V: View>(
     let mut core = Box::new(WindowCore::new(id, opened, title));
     core.shell = shell;
     core.offscreen = offscreen;
+    core.toplevel_tag = tag;
     install(looper, core, building, build, count);
     Ok(id)
 }
@@ -831,6 +839,8 @@ impl WindowCore {
             after_bounds: Vec::new(),
             at_frame: Vec::new(),
             sight_marks: Vec::new(),
+            toplevel_tag: String::new(),
+            tag_after_frame: None,
             held_since: None,
             pace: opened.pace,
             clock: Clock::new(),
@@ -2240,6 +2250,7 @@ impl<'a> WindowCx<'a> {
             noted,
             answered: core.answered,
             marks: std::mem::take(&mut core.sight_marks),
+            tag: core.tag_after_frame.take(),
         };
         let id = core.id;
         // (On its way to be drawn: what's invalidated for a frame from
@@ -3529,6 +3540,47 @@ impl<'a> WindowCx<'a> {
             self.core.title = title.clone();
             self.on_display(move |window| window.set_title(&title));
         }
+    }
+
+    /// The window's xdg-toplevel-tag words, as last set
+    /// (`WindowSpec::toplevel_tag` until then).
+    pub fn toplevel_tag(&self) -> &str {
+        &self.core.toplevel_tag
+    }
+
+    /// The window's xdg-toplevel-tag words are `tag` from now on, told
+    /// to the compositor before any frame of what the window shows after
+    /// this: for a word about what it is to show (`private`, before
+    /// anything private is drawn).
+    pub fn set_toplevel_tag_now(&mut self, tag: impl Into<String>) {
+        let tag = tag.into();
+        if self.core.toplevel_tag == tag && self.core.tag_after_frame.is_none() {
+            return;
+        }
+        self.core.toplevel_tag = tag.clone();
+        // (Words still on their way after a frame are older: never said.)
+        self.core.tag_after_frame = None;
+        let id = self.core.id;
+        display().post(move |on| {
+            if let Some(stage) = on.stage(id) {
+                stage.set_toplevel_tag_now(&tag);
+            }
+        });
+    }
+
+    /// The window's xdg-toplevel-tag words are `tag` from now on, told
+    /// to the compositor only once a frame of what the window shows after
+    /// this is on screen: for a word taken away when what it was about
+    /// has gone (`private`, after the last private frame). A frame is
+    /// drawn for it even if nothing else changed.
+    pub fn set_toplevel_tag_after_frame(&mut self, tag: impl Into<String>) {
+        let tag = tag.into();
+        if self.core.toplevel_tag == tag {
+            return;
+        }
+        self.core.toplevel_tag = tag.clone();
+        self.core.tag_after_frame = Some(tag);
+        self.core.needs_commit = true;
     }
 
     /// Has the display thread do something with the window (what only

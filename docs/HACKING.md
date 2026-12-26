@@ -6679,6 +6679,8 @@ it.
   tile are this window's and no other's of its title. A key the same
   for the same window each time, unique among the app's (a document's
   path, a number kept in the app's saved state: Terminal's).
+  `private()`: the window is listed private from its first appearance
+  ("Private windows").
 - What's kept between frames (the Olo Book, "Views", "Drawing",
   "Frames"): a view says what it shows only after `cx.invalidate()`;
   what comes of it is compared with what the window has, and an
@@ -33691,6 +33693,56 @@ on the chooser button. Use `Button::checked` for the check beside
 so call it on a worker. Only window names and this picker mode use the
 reviewed palettes in `crates/emoji/src/window_name.rs`. Each surface uses
 its own ink to choose the palette. Ordinary emoji keep their colours.
+
+## Private windows
+
+A window is private while what it shows should stay out of any record
+of the person's work: a Browser private window, Passwords. Every window
+in `ListWindows`, `WindowsChanged` and the Overview carries `private`.
+The field is always written, so a reader can tell a window that isn't
+private (`false`) from an app_server too old to have the field (no
+field). Those that follow the focus alone (`EventKind::Focus`) are sent
+a change when the focused window turns private or back. A program that
+keeps a record of what the person worked on (a time tracker, an
+assistant's notes) leaves a private window out: its title, its contents
+and its time in front. Such a record starts a new entry when the window
+turns back, so its private time joins no entry. Honest readers keep
+this promise, and nothing enforces it. The window still shows on screen
+and in a screenshot.
+
+A program lists its window private with the word `private` in the
+window's xdg-toplevel-tag (`olo_protocol::PRIVATE_TAG`), at any time.
+app_server lists the window private from the window list's next change,
+and a window whose parent is private (its dialog) with it. A new title
+and the flag come in the same change, so no reader sees a private
+window's new title listed public. Programs outside Olo set the tag
+through olo-wlproxy, which sends it again after an app_server restart.
+An app_server from before the flag ignores the word.
+
+In the kit:
+
+- `WindowOptions::private()` puts the word in the tag the window opens
+  with, so it is listed private from its first appearance. Browser's
+  private windows and Passwords' main window have it.
+- `agent::protect(cx, true)` keeps agents out of the window and lists it
+  private too. `agent::mark_private(cx, on)` lists it private and leaves
+  agents' reading alone, for a window the layout lint still reads.
+- The kit sends the word before the frame that shows anything private
+  (`WindowCx::set_toplevel_tag_now`), and takes it away only once a
+  frame that shows nothing private is committed
+  (`WindowCx::set_toplevel_tag_after_frame`, which draws a frame for it
+  if nothing else changed). A window is never listed public while its
+  last frame was private.
+
+What Olo itself keeps out:
+
+- The layout saved for the next app_server keeps no private title. The
+  window comes back by its restore key, or as its process's.
+- Show on AirPlay names it “Private window” on `olo-airplay`'s command
+  line and in its status file, which Deskbar's tray reads
+  (`airplay::Shown::window`).
+- The palette's ask sends no window context when the window in front is
+  private.
 
 ## The emoji picker (apps/emoji-picker, app_server insert.rs)
 

@@ -1624,7 +1624,8 @@ pub enum EventKind {
     /// hidden, behind another in its group): not their titles or sizes.
     OwnWindows,
     /// [`Event::WindowsChanged`] with only the focused window (none when
-    /// nothing is), when another window gets the focus.
+    /// nothing is), when another window gets the focus, and when the
+    /// focused one turns private or back ([`WindowInfo::private`]).
     Focus,
     Workspace,
     Settings,
@@ -2023,6 +2024,19 @@ pub struct WindowInfo {
     /// olo-wlproxy.
     #[serde(default)]
     pub kept: bool,
+    /// The window is private: a program that keeps a record of what the
+    /// person worked on (a time tracker, an assistant's notes) keeps none
+    /// of it, its title, its contents or its time in front, and sends
+    /// nothing of it off this computer. Its app said so (the word
+    /// [`PRIVATE_TAG`] in its xdg-toplevel-tag, as Browser's private
+    /// windows do), or its parent is private (a dialog of one). Honest
+    /// readers keep this promise, and nothing enforces it: the window
+    /// still shows on screen and in a screenshot. Always written, `false`
+    /// too, so a reader can tell an app_server from before it (no field)
+    /// from a window that isn't private. It changes with the title in the
+    /// same event, never after it.
+    #[serde(default)]
+    pub private: bool,
     /// The group it is in on screen, sharing a frame with the others with
     /// this number, each its own tab along the top. An app's windows are
     /// grouped by themselves; any window can be put in a group or taken
@@ -2135,6 +2149,14 @@ pub struct WindowInfo {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unplaced: bool,
 }
+
+/// The xdg-toplevel-tag word that makes a window private
+/// ([`WindowInfo::private`]). A program may add it to its window's tag
+/// or take it away at any time, before the frame that shows something
+/// private and after the last one that did (the kit's
+/// `WindowOptions::private` and `agent::protect` do it so). An
+/// app_server from before it ignores the word.
+pub const PRIVATE_TAG: &str = "private";
 
 /// A rectangle in global logical pixels.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -4955,6 +4977,9 @@ pub struct OverviewWindow {
     pub letter: Option<String>,
     /// Ringed: under the pointer, or the arrows' choice.
     pub chosen: bool,
+    /// As [`WindowInfo::private`]: always written.
+    #[serde(default)]
+    pub private: bool,
 }
 
 /// A held letter's accents, as app_server shows them over its text

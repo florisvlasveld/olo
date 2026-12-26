@@ -2419,7 +2419,7 @@ impl Deskbar {
         match airplay {
             Some(Some(receiver)) => {
                 if let Some(w) = window.and_then(|id| self.windows.iter().find(|w| w.id == id)) {
-                    let what = olo_protocol::airplay::Shown::Window { id: w.id, title: w.title.clone() };
+                    let what = olo_protocol::airplay::Shown::window(w.id, &w.title, w.private, olo_kit::words::tr("Private window"));
                     if let Err(e) = olo_protocol::airplay::show_on(receiver, &what) {
                         tracing::warn!("couldn't show the window on AirPlay: {e}");
                     }

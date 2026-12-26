@@ -700,7 +700,8 @@ impl Client {
                 // A null-buffer unmap resets xdg_toplevel role state on
                 // app_server; clear all remembered xdg_toplevel setters so a
                 // later restart does not replay stale fullscreen, maximized,
-                // title, or parent state.
+                // title, or parent state. Its tag stays: app_server keeps
+                // it through an unmap.
                 let unmapped_role = unmapped_xdg.and_then(|xdg| match self.objs.get(&xdg).map(|o| &o.x) {
                     Some(Extra::XdgSurface { role: Some(role), .. }) => Some(*role),
                     _ => None,
@@ -709,7 +710,7 @@ impl Client {
                     && let Some(o) = self.objs.get_mut(&role)
                     && o.iface.name == "xdg_toplevel"
                 {
-                    o.slots.clear();
+                    o.slots.retain(|(slot, ..)| matches!(*slot, "set_toplevel_tag" | "set_toplevel_description"));
                 }
                 if let Some(Extra::Buffer { busy, .. }) = busy.and_then(|b| self.objs.get_mut(&b)).map(|o| &mut o.x) {
                     *busy = true;
@@ -777,15 +778,23 @@ impl Client {
             }
             _ => {}
         }
+        // A toplevel's tag (xdg-toplevel-tag: `private`, `floating`) is set
+        // by a request of the manager's about the toplevel: kept with the
+        // toplevel, as its other setters are.
+        let holder = match (iface, name) {
+            ("xdg_toplevel_tag_manager_v1", "set_toplevel_tag" | "set_toplevel_description") => msg.uint(0),
+            _ => msg.id,
+        };
         if let Some(slot) = slot(iface, name)
             && let Ok(m) = msg.dup()
         {
             self.state_seq += 1;
             let obj_seq = self.seq;
             let state_seq = self.state_seq;
-            let o = self.objs.get_mut(&msg.id).unwrap();
-            o.slots.retain(|(s, ..)| *s != slot);
-            o.slots.push((slot, m, obj_seq, state_seq));
+            if let Some(o) = self.objs.get_mut(&holder) {
+                o.slots.retain(|(s, ..)| *s != slot);
+                o.slots.push((slot, m, obj_seq, state_seq));
+            }
         }
         true
     }
@@ -1811,7 +1820,15 @@ impl Client {
         if o.zombie {
             return;
         }
-        let mut msgs: Vec<(Msg, Option<u64>)> = o.slots.iter().filter_map(|(_, m, obj_seq, _)| m.dup().ok().map(|m| (m, Some(*obj_seq)))).collect();
+        // (A setter sent on another object, a toplevel's tag on the tag
+        // manager, only while that object is the one it was sent on and is
+        // made again.)
+        let mut msgs: Vec<(Msg, Option<u64>)> = o
+            .slots
+            .iter()
+            .filter(|(_, m, obj_seq, _)| m.id == id || self.objs.get(&m.id).is_some_and(|by| by.live() && by.seq <= *obj_seq))
+            .filter_map(|(_, m, obj_seq, _)| m.dup().ok().map(|m| (m, Some(*obj_seq))))
+            .collect();
         match &o.x {
             Extra::Params { adds, used: false } => msgs.extend(adds.iter().filter_map(|m| m.dup().ok().map(|m| (m, None)))),
             Extra::Region(rects) => {
@@ -2166,6 +2183,7 @@ fn slot(iface: &str, req: &'static str) -> Option<&'static str> {
         ("wp_alpha_modifier_surface_v1", "set_multiplier") => req,
         ("wp_content_type_v1", "set_content_type") => req,
         ("zwp_virtual_keyboard_v1", "keymap") => req,
+        ("xdg_toplevel_tag_manager_v1", "set_toplevel_tag" | "set_toplevel_description") => req,
         _ => return None,
     })
 }
@@ -2556,6 +2574,60 @@ mod tests {
         client.read_client().unwrap();
         assert!(client.objs[&7].slots.is_empty(), "null-buffer unmap must drop all stale xdg_toplevel role slots");
         let _ = disp;
+    }
+
+    /// A window's tag words (`private` keeps it out of what a time
+    /// tracker records) come back with it when app_server restarts, sent
+    /// on the program's tag manager, after an unmap and a map too, as
+    /// app_server keeps a tag through an unmap.
+    #[test]
+    fn a_toplevel_keeps_its_tag_across_an_unmap_and_a_restart() {
+        let (mut client, mut down_peer, mut up_peer, disp, reg_iface) = setup_live_with_registry();
+        let globals: [(u32, &[u8], u32); 3] = [(1, b"wl_compositor", 4), (2, b"xdg_wm_base", 2), (3, b"xdg_toplevel_tag_manager_v1", 1)];
+        for (name, iface, version) in globals {
+            up_peer.send(Msg::new(2, event(reg_iface, "global"), vec![Arg::Uint(name), Arg::Str(Some(iface.to_vec())), Arg::Uint(version)]));
+        }
+        up_peer.flush().unwrap();
+        client.up.as_mut().unwrap().fill().unwrap();
+        client.read_server().unwrap();
+
+        let comp = ifs::global(b"wl_compositor").unwrap();
+        let wm = ifs::global(b"xdg_wm_base").unwrap();
+        let tags = ifs::global(b"xdg_toplevel_tag_manager_v1").unwrap();
+        let surf_if = comp.requests[request(comp, "create_surface") as usize].child_interface.unwrap();
+        let xdg_if = wm.requests[request(wm, "get_xdg_surface") as usize].child_interface.unwrap();
+
+        // Compositor 3, shell 4, tag manager 8; surface 5, xdg 6, toplevel 7.
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(1), Arg::Str(Some(b"wl_compositor".to_vec())), Arg::Uint(4), Arg::NewId(3)]));
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(2), Arg::Str(Some(b"xdg_wm_base".to_vec())), Arg::Uint(2), Arg::NewId(4)]));
+        down_peer.send(Msg::new(2, request(reg_iface, "bind"), vec![Arg::Uint(3), Arg::Str(Some(b"xdg_toplevel_tag_manager_v1".to_vec())), Arg::Uint(1), Arg::NewId(8)]));
+        down_peer.send(Msg::new(3, request(comp, "create_surface"), vec![Arg::NewId(5)]));
+        down_peer.send(Msg::new(4, request(wm, "get_xdg_surface"), vec![Arg::NewId(6), Arg::Object(5)]));
+        down_peer.send(Msg::new(6, request(xdg_if, "get_toplevel"), vec![Arg::NewId(7)]));
+        down_peer.send(Msg::new(8, request(tags, "set_toplevel_tag"), vec![Arg::Object(7), Arg::Str(Some(b"private".to_vec()))]));
+        down_peer.send(Msg::new(5, request(surf_if, "commit"), vec![]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+
+        // Shown (buffer 99), then unmapped with a null buffer.
+        if let Some(Extra::Surface(s)) = client.objs.get_mut(&5).map(|o| &mut o.x) {
+            s.current.buffer = Some(99);
+        }
+        down_peer.send(Msg::new(5, request(surf_if, "attach"), vec![Arg::Object(0), Arg::Int(0), Arg::Int(0)]));
+        down_peer.send(Msg::new(5, request(surf_if, "commit"), vec![]));
+        down_peer.flush().unwrap();
+        client.down.fill().unwrap();
+        client.read_client().unwrap();
+        client.up.as_mut().unwrap().flush().unwrap();
+        let _ = drain_messages(&mut up_peer, |id| client.objs.get(&id).map_or(disp, |o| o.iface));
+
+        let mut up2_peer = restart_with_globals(&mut client, 202, disp, reg_iface, &globals);
+        let replayed = drain_messages(&mut up2_peer, |id| client.objs.get(&id).map(|o| o.iface).or_else(|| client.temps.get(&id).map(|t| t.0)).unwrap_or(disp));
+        let made = replayed.iter().position(|m| m.new_id() == Some(7)).expect("the toplevel made again");
+        let tagged = replayed.iter().position(|m| m.id == 8 && m.op == request(tags, "set_toplevel_tag")).expect("the toplevel's tag sent again");
+        assert!(made < tagged, "the tag came before its toplevel");
+        assert_eq!((replayed[tagged].uint(0), replayed[tagged].str(1)), (7, &b"private"[..]));
     }
 
     #[test]

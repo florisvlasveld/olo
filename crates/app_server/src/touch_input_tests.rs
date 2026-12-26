@@ -34,6 +34,7 @@ use wayland_protocols::xdg::decoration::zv1::client::{
 };
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
+use wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1::ZxdgOutputManagerV1, zxdg_output_v1};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1, zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1};
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
@@ -140,6 +141,7 @@ struct Client {
     compositor: Option<wl_compositor::WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     icons: Option<XdgToplevelIconManagerV1>,
+    tags: Option<XdgToplevelTagManagerV1>,
     shell: Option<xdg_wm_base::XdgWmBase>,
     layers: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
     inhibits: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
@@ -226,6 +228,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "zxdg_output_manager_v1" => c.xdg_outputs = Some(registry.bind(name, 3, qh, ())),
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "xdg_toplevel_icon_manager_v1" => c.icons = Some(registry.bind(name, 1, qh, ())),
+                "xdg_toplevel_tag_manager_v1" => c.tags = Some(registry.bind(name, 1, qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),
                 "zwlr_layer_shell_v1" => c.layers = Some(registry.bind(name, version.min(4), qh, ())),
@@ -436,6 +439,7 @@ impl Dispatch<ExtSessionLockSurfaceV1, ()> for Client {
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore XdgToplevelIconManagerV1);
 delegate_noop!(Client: ignore XdgToplevelIconV1);
+delegate_noop!(Client: ignore XdgToplevelTagManagerV1);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore ZxdgDecorationManagerV1);
 delegate_noop!(Client: ignore wl_data_device_manager::WlDataDeviceManager);
@@ -1525,7 +1529,9 @@ fn the_keyboard_follows_the_login_screens_password_box_to_another_display() {
             rig.state.space.outputs().all(|o| {
                 layer_map_for_output(o).layers().any(|l| {
                     l.namespace() == crate::power::LOGIN_LAYER
-                        && smithay::wayland::compositor::with_states(l.wl_surface(), |s| s.data_map.get::<smithay::backend::renderer::utils::RendererSurfaceStateUserData>().is_some_and(|d| d.lock().unwrap().buffer().is_some()))
+                        && smithay::wayland::compositor::with_states(l.wl_surface(), |s| {
+                            s.data_map.get::<smithay::backend::renderer::utils::RendererSurfaceStateUserData>().is_some_and(|d| d.lock().unwrap().buffer().is_some())
+                        })
                 })
             })
         };
@@ -1936,6 +1942,9 @@ mod raise_group_tests;
 
 #[path = "icon_tests.rs"]
 mod icon_tests;
+
+#[path = "private_tests.rs"]
+mod private_tests;
 
 /// A framed window that its app takes from the screen (a null buffer)
 /// and shows again keeps its frame.

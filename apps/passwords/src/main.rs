@@ -3080,7 +3080,9 @@ impl Passwords {
             return;
         }
         let (w, h) = self.settings.size.unwrap_or((920, 580));
-        self.main = Some(olo_kit::open_window(WindowOptions::new("Passwords", w as f32, h as f32).min_size(MIN_WIDTH, MIN_HEIGHT).keep_size("main"), MainView::new));
+        // Listed private (a record of what was worked on leaves it out),
+        // read by agents and the layout lint as before.
+        self.main = Some(olo_kit::open_window(WindowOptions::new("Passwords", w as f32, h as f32).min_size(MIN_WIDTH, MIN_HEIGHT).keep_size("main").private(), MainView::new));
     }
 
     /// Ask about unsaved changes before closing the windows.

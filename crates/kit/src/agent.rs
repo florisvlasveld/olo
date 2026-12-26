@@ -65,12 +65,49 @@ pub(crate) struct Privacy {
     owner: std::rc::Rc<std::cell::Cell<bool>>,
     epoch: std::rc::Rc<std::cell::Cell<u64>>,
     inherited: bool,
+    /// Listed private without being kept from agents ([`mark_private`],
+    /// `WindowOptions::private`).
+    marked: bool,
 }
 
+/// Keeps the window from agents while `protected`: the commands socket
+/// answers nothing of what it shows (its tree, its title, its file). The
+/// window is listed private meanwhile too (`WindowInfo::private`,
+/// [`mark_private`]).
 pub fn protect(cx: &mut WindowCx, protected: bool) {
     let privacy = cx.window_state::<Privacy>();
     if privacy.owner.replace(protected) != protected {
         privacy.epoch.set(privacy.epoch.get().wrapping_add(1));
+    }
+    list_private(cx);
+}
+
+/// Lists the window private while `private` (`WindowInfo::private`: a
+/// program that keeps a record of what was worked on leaves it out),
+/// agents still reading it as before: for a window the layout lint still
+/// has to read (Passwords' own). [`protect`] lists a window private as
+/// well, and `WindowOptions::private` from its first appearance.
+pub fn mark_private(cx: &mut WindowCx, private: bool) {
+    cx.window_state::<Privacy>().marked = private;
+    list_private(cx);
+}
+
+/// The word `private` in the window's xdg-toplevel-tag while it is
+/// protected or marked: put there before anything it shows from now on,
+/// taken away only once a frame of what it shows next is on screen.
+fn list_private(cx: &mut WindowCx) {
+    let privacy = cx.window_state::<Privacy>();
+    let private = privacy.marked || privacy.inherited || privacy.owner.get();
+    let tag = cx.toplevel_tag();
+    if tag.split_whitespace().any(|word| word == olo_protocol::PRIVATE_TAG) == private {
+        return;
+    }
+    let words: Vec<&str> = tag.split_whitespace().filter(|word| *word != olo_protocol::PRIVATE_TAG).chain(private.then_some(olo_protocol::PRIVATE_TAG)).collect();
+    let tag = words.join(" ");
+    if private {
+        cx.set_toplevel_tag_now(tag);
+    } else {
+        cx.set_toplevel_tag_after_frame(tag);
     }
 }
 

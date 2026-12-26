@@ -32830,6 +32830,9 @@ Private
 Private Window
 Приватное окно
 
+Private window
+Приватное окно
+
 Property
 Свойство
 

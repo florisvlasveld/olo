@@ -42,6 +42,9 @@ struct State {
     /// Where its external pictures show, as it was last told
     /// (`place_externals`).
     externals: Vec<(u64, Bounds<Pixels>)>,
+    /// The title it opened with, that its tag notes go by (`TAG_NOTES`).
+    #[cfg(test)]
+    opened_as: String,
 }
 
 pub(crate) struct HeadlessWindow {
@@ -78,6 +81,21 @@ pub(crate) enum SightNote {
     Frame(usize),
 }
 
+/// What a window with no display told a compositor of its tag words and
+/// frames, in turn, by the title it opened with (in the kit's own tests
+/// only: what a compositor would have been sent).
+#[cfg(test)]
+pub(crate) static TAG_NOTES: Mutex<Vec<(String, TagNote)>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TagNote {
+    /// Its xdg-toplevel-tag words were set to these.
+    Tag(String),
+    /// A frame was drawn, with this many quads.
+    Frame(usize),
+}
+
 impl HeadlessWindow {
     pub(crate) fn new(params: WindowParams) -> HeadlessWindow {
         let (offscreen, scale) = match params.kind {
@@ -85,7 +103,16 @@ impl HeadlessWindow {
             _ => (false, 1.0),
         };
         HeadlessWindow {
-            state: Rc::new(RefCell::new(State { size: params.bounds.size, scale, title: String::new(), suspended: false, callbacks: Callbacks::default(), externals: Vec::new() })),
+            state: Rc::new(RefCell::new(State {
+                size: params.bounds.size,
+                scale,
+                title: String::new(),
+                suspended: false,
+                callbacks: Callbacks::default(),
+                externals: Vec::new(),
+                #[cfg(test)]
+                opened_as: params.titlebar.as_ref().and_then(|t| t.title.as_ref()).map(ToString::to_string).unwrap_or_default(),
+            })),
             atlas: Arc::new(HeadlessAtlas::default()),
             offscreen,
             renderer: None,
@@ -175,6 +202,11 @@ impl PlatformWindow for HeadlessWindow {
         self.state.borrow_mut().title = title.to_owned();
     }
 
+    #[cfg(test)]
+    fn set_toplevel_tag(&self, tag: &str) {
+        TAG_NOTES.lock().unwrap_or_else(|e| e.into_inner()).push((self.state.borrow().opened_as.clone(), TagNote::Tag(tag.to_owned())));
+    }
+
     fn toggle_fullscreen(&self) {}
 
     fn is_fullscreen(&self) -> bool {
@@ -216,6 +248,8 @@ impl PlatformWindow for HeadlessWindow {
         for watch in self.sights.borrow().iter() {
             SIGHT_NOTES.lock().unwrap_or_else(|e| e.into_inner()).push((*watch, SightNote::Frame(scene.quads.len())));
         }
+        #[cfg(test)]
+        TAG_NOTES.lock().unwrap_or_else(|e| e.into_inner()).push((self.state.borrow().opened_as.clone(), TagNote::Frame(scene.quads.len())));
         let Some(done) = self.capture.borrow_mut().take() else { return true };
         let Some(renderer) = &self.renderer else {
             done(Err("there is no display here to draw on: it was laid out, not drawn".into()));
