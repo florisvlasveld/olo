@@ -72,11 +72,12 @@ way at the next.
    resolutions for 180 days (`gc.rerereResolved`), where git's default
    is 60, because a pull request can stay open that long.
 2. Look at `df -h /`: AGENT-NOTES says how much room a release build
-   takes here. Then build what the session runs, in release:
-   `cargo build --release $(tools/dev/fork-sync --packages)`.
+   takes here. Then build what the session runs, in release, with three
+   jobs (AGENT-NOTES says why): `choom -n 1000 -- nice -n 10 cargo build
+   --release -j 3 $(tools/dev/fork-sync --packages)`.
    `tools/install-session.sh` builds the whole workspace, which this
-   disk has no room for. Run the tests of what changed, then
-   `tools/dev/sweep-target --remove`.
+   disk has no room for. Run the tests of what changed (`cargo test
+   --release -j 3 -p PKG`), then `tools/dev/sweep-target --remove`.
 
    `--packages` only names packages the session already has programs
    from, so it leaves out an app upstream has just added. The sync and

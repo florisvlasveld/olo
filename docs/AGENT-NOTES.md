@@ -6005,6 +6005,20 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   when the shell's child leads its process group, so `$!` is a process
   that has already exited, and a `kill -0 $!` loop ends at once while
   the build goes on (it did).
+- **A release build here runs three jobs, not one for each core**
+  (2026-12-27). `.cargo/config.toml` gives every rustc `-Zthreads=8`,
+  and cargo starts as many at once as there are cores, 9 on this Mac. A
+  release build of `local` with Chrome open used up all 31 GB of memory:
+  the kernel's OOM killer ended 11 of Chrome's processes and the
+  `vea-mcp-http` service while the build went on. Build with three jobs,
+  at a lower priority and first in line for the OOM killer: `choom -n
+  1000 -- nice -n 10 cargo build --release -j 3 $(tools/dev/fork-sync
+  --packages)`. Run that way, the rest of the build (app_server and 25
+  programs, their dependencies already built) took 5 minutes and kept at
+  least 5.5 GB of memory free. Test what changed the same way, with
+  `cargo test --release -j 3 -p PKG`: it reuses the release build's
+  dependencies, where a test in the dev profile builds every dependency
+  again into `target/debug`.
 - **`du` and `sweep-target` say more than a delete frees here**
   (2026-12-17). `/` is btrfs mounted `compress=zstd:1`, and both count
   files at their size before compression: `sweep-target --remove`
