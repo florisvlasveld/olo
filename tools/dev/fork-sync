@@ -134,8 +134,8 @@ for b in "${MIX[@]}" fork-only; do
         # (rerere.autoupdate stages a conflict resolved before; git merge
         # still stops for it.)
         if [[ -n $(git diff --name-only --diff-filter=U) ]]; then
-            echo "fork-sync: merging $b conflicts. Resolve it and commit it with git commit --no-verify (git rerere keeps the resolution), then run this again: bash <(git show fork-only:tools/dev/fork-sync)" >&2
-            echo "fork-sync: until fork-only is merged, the tree's hooks are upstream's (a plain commit formats whole files and starts the layout lint), and tools/dev/fork-sync isn't there" >&2
+            echo "fork-sync: merging $b conflicts. Resolve it and commit it (git rerere keeps the resolution), then run this again: bash <(git show fork-only:tools/dev/fork-sync)" >&2
+            echo "fork-sync: until fork-only is merged, tools/dev/fork-sync isn't in the tree" >&2
             exit 1
         fi
         git commit --quiet --no-verify --no-edit

@@ -6028,31 +6028,6 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   (`FICLONE`, `crates/session/src/upgrade.rs`). `compsize` would say
   what a folder takes on disk, but it needs root here. Measure room with
   `df`, before and after.
-- **The pre-push checks can't run here as they are** (2026-12-11, to
-  fix): `tools/hooks/prepush-checks` builds the pushed commit in release
-  in a checkout of its own (`/var/tmp/olo-prepush/tree`, with its own
-  `target`: about 10 GB more, which this disk doesn't have), and
-  `tools/dev/ui-lint` keeps its sessions and scratch in `/var/tmp`
-  (`BASE`, `uilt-`, `olo-live-lint-`), which Olo Agent Armada's rules
-  keep an agent out of. The rebase onto upstream was pushed with
-  `OLO_SKIP_UI_LINT=1`, after the changed packages' tests and the
-  headless layout lint in English and German. The fix: reuse the
-  checkout's own release build where the pushed commit is HEAD, and take
-  the folders from `TSESSION_DIR` as tsession does.
-- **The pre-commit lint here builds in a checkout of its own, and keeps
-  11 GB there** (2026-12-12) whenever the working tree holds more of
-  what the lint builds than is staged (an uncommitted change to
-  `.cargo/config.toml` did, until mold's compressed debug sections
-  became the `compress-debug-sections` branch). `tools/hooks/pre-commit`
-  then lints in `/var/tmp/olo-precommit/tree`
-  and keeps its build there between commits: 11 GB, which took this
-  disk from 13.7 GB free to 5 GB. Remove that folder after a commit
-  that ran the lint (nothing else uses it). With `OLO_SKIP_UI_LINT=1`
-  the lint doesn't run, so say why in the commit. Its formatting step
-  also reformats code it wasn't given: committing on Ben's main, it
-  rewrote unrelated blocks of `input_handler.rs` and left
-  `touch_input_tests.rs`, `singleton.rs` and `backlight.rs` changed in
-  the tree. Read the commit's diff before a pull request.
 - **`pkill -x NAME` reaches the person's own programs too.** It stops
   every process of that name in the account, not only a test desktop's.
   Stopping a test desktop's Preferences with `pkill -x olo-preferences`

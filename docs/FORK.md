@@ -13,15 +13,15 @@ and what it describes are on the fork only, on the `fork-only` branch.
   as it is. Merged ones are deleted.
 - **`fork-only`**: what only the fork has, as commits on `origin/main`,
   rebased onto it at each sync. It holds `tools/dev/fork-sync`,
-  `tools/dev/sweep-target`, the pre-commit hook's change (it formats
-  only the lines a commit adds or changes, so upstream's lines stay as
-  upstream has them, leaves a merge commit alone, and refuses a commit
-  when formatting those lines left a file that no longer parses or lost
-  a brace, which rustfmt's `--file-lines` can do), this file, the
-  notes about this computer in AGENT-NOTES, and Deskbar's "List running
+  `tools/dev/sweep-target`, this file, the notes about this computer in
+  AGENT-NOTES, and Deskbar's "List running
   applications" setting (`deskbar.list_apps`, in Preferences ▸ Deskbar).
   Upstream declined the setting with the Shelf in pull request #49.
   Turned off, Deskbar leaves the list of running apps to the Shelf.
+  Upstream removed its commit and push hooks on 2026-12-27, and with
+  them the fork's change to the pre-commit hook, which formatted only
+  the lines a commit changed. Format your own lines by hand now
+  (AGENT-NOTES says how), so upstream's lines stay as upstream has them.
 - **`local`**: `origin/main` with each open pull request's branch and
   `fork-only` merged in. This computer builds and runs it. It is made
   again at each sync, so nothing is committed on it directly.
@@ -53,15 +53,9 @@ way at the next.
    resolves conflicts there, and it doesn't ask contributors to rebase.
    A rebase would also replace commits upstream has already read. So
    resolve the conflict in `local` alone: when `fork-sync` stops at the
-   merge, resolve it, commit it with `git commit --no-verify`, and run
-   `fork-sync` again with `bash <(git show
-   fork-only:tools/dev/fork-sync)`. Until `fork-only` is merged in, the
-   tree has neither `tools/dev/fork-sync` nor the fork's hooks. The
-   hooks are links into the tree, so a plain commit runs upstream's
-   pre-commit, which formats whole files and starts the layout lint. On
-   2026-12-22 it reformatted 17 of upstream's files, and its lint build
-   took 3 GB of disk before it was stopped. `fork-sync` commits its own
-   merges with `--no-verify` too. Git rerere
+   merge, resolve it, commit it, and run `fork-sync` again with `bash
+   <(git show fork-only:tools/dev/fork-sync)`, because the tree has no
+   `tools/dev/fork-sync` until `fork-only` is merged in. Git rerere
    records the resolution and repeats it at later syncs, and
    `fork-sync` names the merges where it did. Run those branches' tests
    after the build, because rerere repeats a resolution's text even
@@ -94,10 +88,9 @@ way at the next.
    reloads in place, and `olo-session upgrade build` does the same from
    a shell.
 4. Push: `git push fork origin/main:main`, then `git push
-   --force-with-lease fork fork-only` and `local`, one at a time (the
-   pre-push hook takes one commit a push), and each rebased pull request
-   branch, which updates its pull request. The pre-push checks need
-   more room than this disk has, so push with `OLO_SKIP_UI_LINT=1`.
+   --force-with-lease fork fork-only local`, and each rebased pull
+   request branch, which updates its pull request. Git LFS's standard
+   pre-push hook uploads the large files first.
 
 Deskbar's tray also offers upstream's releases from GitHub. Installing
 one replaces the build of `local` with upstream's, without the open pull
