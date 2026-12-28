@@ -65,6 +65,28 @@ way at the next.
    #150 conflicted with upstream's `main`. This checkout keeps rerere's
    resolutions for 180 days (`gc.rerereResolved`), where git's default
    is 60, because a pull request can stay open that long.
+
+   When one of those tests fails because of the merge, fix it as part
+   of that merge's resolution, so that rerere repeats the fix at the
+   next sync. A commit on top of `local` is lost then. On 2026-12-28
+   upstream's test of the window menu expected Rename Window… to be
+   followed by a separator, and `private-window-controls` puts Private
+   there. Rebuilding `local` in the checkout would give every file a
+   new time and make the next release build compile everything again,
+   so record the fix in a worktree instead (with
+   `GIT_LFS_SKIP_SMUDGE=1` set throughout):
+   1. `git worktree add --detach /var/tmp/olo-resync-tree COMMIT`,
+      where COMMIT is `local`'s commit just before that branch's merge.
+   2. In the worktree, merge the branch as `fork-sync` does. Rerere
+      stages its earlier resolution.
+   3. Run `git checkout -m FILE` and `git rerere forget FILE`, put the
+      fixed file in place, then `git add FILE` and commit. Git answers
+      "Recorded resolution".
+   4. Merge the remaining branches as `fork-sync` does, and check that
+      `git diff local HEAD` shows only the fix.
+   5. In the checkout, with the fixed file already in the working
+      tree, run `git reset --soft` to the worktree's last commit, then
+      `git add FILE`. Remove the worktree.
 2. Look at `df -h /`: AGENT-NOTES says how much room a release build
    takes here. Then build what the session runs, in release, with three
    jobs (AGENT-NOTES says why): `choom -n 1000 -- nice -n 10 cargo build

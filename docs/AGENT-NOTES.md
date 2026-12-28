@@ -6005,6 +6005,12 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   when the shell's child leads its process group, so `$!` is a process
   that has already exited, and a `kill -0 $!` loop ends at once while
   the build goes on (it did).
+- **Deskbar's `drag_test::a_tip_waiting_as_a_drag_begins_never_opens`
+  fails here on upstream's own `main`** (345bf1e77, 2026-12-28), run
+  alone or with the other tests: no tip is shown after the 250 ms wait
+  (`assert!(bar.tip(WAIT).is_some())`, `drag_test.rs:356`). It fails
+  the same way on `local`, so it isn't one of the fork's merges. Why it
+  fails on this Mac hasn't been looked into yet.
 - **A release build here runs three jobs, not one for each core**
   (2026-12-27). `.cargo/config.toml` gives every rustc `-Zthreads=8`,
   and cargo starts as many at once as there are cores, 9 on this Mac. A
