@@ -87,6 +87,20 @@ way at the next.
    5. In the checkout, with the fixed file already in the working
       tree, run `git reset --soft` to the worktree's last commit, then
       `git add FILE`. Remove the worktree.
+
+   A word that upstream and a pull request branch both add to the
+   catalogs sits in a different place in each side's `en.txt`. Keeping
+   both sides' words in a catalog conflict then leaves that key twice,
+   with two translations in every catalog. `words missing` doesn't
+   report it, and upstream's own `en.txt` passes `the_catalogs` with
+   "{} to {}" twice. After resolving a catalog conflict, run `sort
+   data/words/en.txt | uniq -d` and drop the pull request's copy of each
+   new key. On 2026-12-29 Viewer's "Show Keys" (`present`) met Rex
+   Client's.
+
+   Each run of `fork-sync` fetches again, so upstream can move between
+   runs. A merge that rerere resolved on one run can then stop on the
+   next, at a conflict rerere hasn't seen. Resolve it like any other.
 2. Look at `df -h /`: AGENT-NOTES says how much room a release build
    takes here. Then build what the session runs, in release, with three
    jobs (AGENT-NOTES says why): `choom -n 1000 -- nice -n 10 cargo build

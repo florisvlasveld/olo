@@ -6009,8 +6009,10 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   fails here on upstream's own `main`** (345bf1e77, 2026-12-28), run
   alone or with the other tests: no tip is shown after the 250 ms wait
   (`assert!(bar.tip(WAIT).is_some())`, `drag_test.rs:356`). It fails
-  the same way on `local`, so it isn't one of the fork's merges. Why it
-  fails on this Mac hasn't been looked into yet.
+  the same way on `local`, so it isn't one of the fork's merges. It
+  passed in the release test run of `local` at the 2026-12-29 sync
+  (fbd5eb604, `cargo test --release -j 3 -p olo-deskbar`). Why it
+  failed on this Mac hasn't been looked into yet.
 - **A release build here runs three jobs, not one for each core**
   (2026-12-27). `.cargo/config.toml` gives every rustc `-Zthreads=8`,
   and cargo starts as many at once as there are cores, 9 on this Mac. A
