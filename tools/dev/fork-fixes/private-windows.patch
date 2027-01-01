@@ -1,0 +1,13 @@
+diff --git a/crates/wlproxy/src/client.rs b/crates/wlproxy/src/client.rs
+index 935fd796a..909cee9ae 100644
+--- a/crates/wlproxy/src/client.rs
++++ b/crates/wlproxy/src/client.rs
+@@ -2869,7 +2869,7 @@ mod tests {
+ 
+         // Shown (buffer 99), then unmapped with a null buffer.
+         if let Some(Extra::Surface(s)) = client.objs.get_mut(&5).map(|o| &mut o.x) {
+-            s.current.buffer = Some(99);
++            s.current.attachment = Some(Some(BufferId { id: 99, seq: 99 }));
+         }
+         down_peer.send(Msg::new(5, request(surf_if, "attach"), vec![Arg::Object(0), Arg::Int(0), Arg::Int(0)]));
+         down_peer.send(Msg::new(5, request(surf_if, "commit"), vec![]));

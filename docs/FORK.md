@@ -12,8 +12,8 @@ and what it describes are on the fork only, on the `fork-only` branch.
   `origin/main` and holding only its own change, so upstream can merge it
   as it is. Merged ones are deleted.
 - **`fork-only`**: what only the fork has, as commits on `origin/main`,
-  rebased onto it at each sync. It holds `tools/dev/fork-sync`,
-  `tools/dev/sweep-target`, this file, the notes about this computer in
+  rebased onto it at each sync. It holds `tools/dev/fork-sync`
+  and its `tools/dev/fork-fixes`, `tools/dev/sweep-target`, this file, the notes about this computer in
   AGENT-NOTES, and Deskbar's "List running
   applications" setting (`deskbar.list_apps`, in Preferences ▸ Deskbar).
   Upstream declined the setting with the Shelf in pull request #49.
@@ -87,6 +87,20 @@ way at the next.
    5. In the checkout, with the fixed file already in the working
       tree, run `git reset --soft` to the worktree's last commit, then
       `git add FILE`. Remove the worktree.
+
+   Rerere records only files that conflicted. Code that merges without
+   a conflict can still fail to compile, because upstream changed
+   something the branch uses. Put the fix for such a file in
+   `tools/dev/fork-fixes/BRANCH.patch` on `fork-only`, as `git diff`
+   prints it, and `fork-sync` applies it as part of that branch's merge.
+   It stops when a patch no longer applies. Remove the patch when
+   upstream merges the branch. On 2027-01-01 upstream had removed
+   Viewer's `pdfwork::write_atomic` and given
+   `Request::ConfigureOutput` a `mode_preview`, and `present` used both
+   in files of its own. A test that `private-windows` adds to wlproxy
+   failed to compile too, which only the test build showed. To record such a fix after the build, follow the
+   steps above, with `git apply --index` and `git commit --amend` in
+   place of step 3.
 
    A word that upstream and a pull request branch both add to the
    catalogs sits in a different place in each side's `en.txt`. Keeping

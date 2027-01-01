@@ -42,7 +42,10 @@
 #      saw at an earlier sync the same way again, and the sync names those
 #      merges at the end, so their tests can be run after the build. A
 #      conflict rerere hasn't seen stops the sync, and docs/FORK.md says
-#      how to go on.
+#      how to go on. A branch's merge also gets the changes of
+#      tools/dev/fork-fixes/BRANCH.patch on `fork-only`, if there is one:
+#      fixes the merge needs in files that merge without a conflict,
+#      which rerere doesn't record.
 # It builds nothing and pushes nothing: docs/FORK.md, "Keeping up with
 # upstream", says what comes after.
 set -euo pipefail
@@ -140,6 +143,16 @@ for b in "${MIX[@]}" fork-only; do
         fi
         git commit --quiet --no-verify --no-edit
         REPLAYED+=("$b")
+    fi
+    fix=tools/dev/fork-fixes/$b.patch
+    if git cat-file -e "fork-only:$fix" 2>/dev/null; then
+        # (Without --3way, a patch that doesn't fit changes nothing.)
+        if ! git show "fork-only:$fix" | git apply --index; then
+            echo "fork-sync: $fix no longer applies to the merge of $b. Bring it up to date on fork-only, or remove it there if the merge no longer needs it, then run this again: bash <(git show fork-only:tools/dev/fork-sync)" >&2
+            exit 1
+        fi
+        git commit --quiet --no-verify --amend --no-edit
+        echo "fork-sync: the merge of $b has the changes of $fix"
     fi
 done
 if ! /usr/bin/python3 tools/journal.py check >/dev/null 2>&1; then
