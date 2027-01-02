@@ -30575,6 +30575,11 @@ affected layouts, tiles and translations on the dev build. Run
 in the background and follow its log through completion. Use
 `OLO_NO_HOST_UPGRADE=1` to leave the host alone. Respect the host upgrade
 hold and notification rules in [CLAUDE.md](../CLAUDE.md).
+Set `OLO_RELEASE_MACHINE=1` on a computer that somebody uses. Where
+Docker or Podman works, the publisher otherwise runs the whole suite on
+that computer, beside the open desktop. Installing Podman is enough to
+change it from one release to the next. For v2027.01.02 it did, and Jato
+refused the finished test build after 19 minutes.
 
 **Review the archive at step 3a.** Keep the publisher running. With
 `--review` it waits up to two hours before testing the installer.
