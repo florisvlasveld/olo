@@ -5971,6 +5971,18 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   `target/debug/build/` of the shared folder were removed, which left
   the dependencies' units alone. Touching the main checkout's sources
   instead would have made its release build stale as well.
+- **A pull request branch built from a copy of `local`'s `target` needs
+  `local`'s rustflags.** `compress-debug-sections` adds a linker flag to
+  `.cargo/config.toml` that `origin/main` doesn't have, and cargo counts
+  the rustflags in every unit's fingerprint. A branch from `origin/main`
+  therefore compiles everything again, down to libc. Give its build the
+  flags `local` has for this Mac, which then replace the ones in
+  `.cargo/config.toml`: `RUSTFLAGS='-Clink-arg=-fuse-ld=mold
+  -Clink-arg=-Wl,--threads=8
+  -Clink-arg=-Wl,--compress-debug-sections=zlib -Zthreads=8' cargo build
+  …`. On 2027-01-02 a build of `screen-key-repeat` reused the
+  third-party units that way. If `local`'s list has changed since, copy
+  it from there. Once upstream has the flag, the branches need nothing.
 - **Under Olo Agent Armada, test desktops go in the agent's own
   folder:** `TSESSION_DIR=$TMPDIR/olo-dev tools/dev/tsession …` (the
   sessions in `desks/`, their sockets in `run/`). The daemon's rules
