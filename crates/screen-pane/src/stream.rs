@@ -19,7 +19,10 @@
 //!   - `stream-w{id}` owns the write half, sleeps on a condvar at rest (0
 //!     wakeups/s), and writes `Ack`, `Pause`, `Control`, and `Input` in order
 //!     (coalescing consecutive `Move` events via `run_together` and dropping
-//!     input whenever control is not held).
+//!     input whenever control is not held). To a helper that lists
+//!     `own-repeats` it writes `OwnRepeats` before the connection's first
+//!     Take Control: the person's own key repeats then go to a lease whose
+//!     screen took them ([`ScreenSource::forwards_repeats`]), and to no other.
 //!   - `stream-d{id}` delivers events from a single-slot `Rgba` queue so a busy
 //!     pane never builds a frame backlog or stalls acks.
 //! - **History & `frame_at` (`follow_history`, `frame_at`, `cancel_frame_at`):**
@@ -65,8 +68,8 @@ use olo_protocol::SyntheticEvent;
 use olo_rex_link::screen_wire::{
     ArchiveTarget, ClientMsg, ExportMeta, ExportMsg, HistoryRequest, MAX_DIM, MAX_EXPORT_PART_RANGES, MAX_EXPORT_PART_SPEC_LEN, MAX_HISTORY_ACTION_LINES, MAX_HISTORY_INDEX_FRAMES, MSG_CONTROL_STATE,
     MSG_EXPORT_CHUNK, MSG_EXPORT_DONE, MSG_EXPORT_ERROR, MSG_EXPORT_META, MSG_EXPORT_PROGRESS, MSG_FRAME, MSG_HISTORY_ACTIONS, MSG_HISTORY_ERROR, MSG_HISTORY_FRAME, MSG_HISTORY_FRAME_ERROR,
-    MSG_HISTORY_INDEX, MSG_HISTORY_MISS, MSG_HISTORY_SNAPSHOT_DONE, MSG_SCREEN_GONE, MSG_STATUS, MSG_WARNING, max_export_payload_for, max_history_payload_for, max_server_payload_for,
-    write_client_msg, write_history_request,
+    MSG_HISTORY_INDEX, MSG_HISTORY_MISS, MSG_HISTORY_SNAPSHOT_DONE, MSG_REPEATS_OWNED, MSG_SCREEN_GONE, MSG_STATUS, MSG_WARNING, max_export_payload_for, max_history_payload_for,
+    max_server_payload_for, write_client_msg, write_history_request,
 };
 use olo_screen_codec::{Frame, FrameIndex, FrameMark, tiles::DeltaDecoder};
 use olo_sync::{Condvar, Mutex};
@@ -179,6 +182,7 @@ enum DecodedServerMsg {
     ScreenGone { reason: String },
     Control { held: bool, seq: u64, reason: Option<String> },
     Warning { message: String },
+    RepeatsOwned { owned: bool },
 }
 
 /// Prefix-first bounded reader for the live stream: validates tag, length, and
@@ -231,6 +235,11 @@ fn read_server_msg_into_canvas<R: Read>(r: &mut R, decoder: &mut DeltaDecoder, c
             let message = std::str::from_utf8(&payload).map_err(|e| wire_invalid(format!("invalid warning UTF-8: {e}")))?.to_owned();
             Ok(Some(DecodedServerMsg::Warning { message }))
         }
+        MSG_REPEATS_OWNED => match read_exact_chunked(r, len as usize)?.as_slice() {
+            [0] => Ok(Some(DecodedServerMsg::RepeatsOwned { owned: false })),
+            [1] => Ok(Some(DecodedServerMsg::RepeatsOwned { owned: true })),
+            _ => Err(wire_invalid("invalid repeats_owned payload")),
+        },
         other => Err(wire_invalid(format!("unknown server message type 0x{other:02x}"))),
     }
 }
@@ -660,6 +669,11 @@ pub struct HostCapabilities {
     /// `"screens-state"`: the host's `olo-screen` honours `OLO_SCREENS_STATE` so each
     /// agent keeps its screens in its own folder instead of the account's.
     pub screens_state: bool,
+    /// `"own-repeats"`: the live stream takes `ClientMsg::OwnRepeats` and the person's
+    /// own key repeats (`SyntheticEvent::Repeat`), and says before each control grant
+    /// whether the screen repeats the lease's keys only when told
+    /// (`ServerMsg::RepeatsOwned`). Without it the screen repeats them itself.
+    pub own_repeats: bool,
 }
 
 #[derive(Deserialize)]
@@ -700,6 +714,7 @@ impl HostCapabilities {
             history_purge: has(&["history-purge"]),
             control_lock: has(&["control-lock", "control_lock"]),
             screens_state: has(&["screens-state", "screens_state"]),
+            own_repeats: has(&["own-repeats"]),
         })
     }
 
@@ -735,6 +750,7 @@ impl HostCapabilities {
             history_purge: caps.history_purge,
             control_lock: caps.can_control,
             screens_state: false,
+            own_repeats: false,
         }
     }
 
@@ -1076,6 +1092,7 @@ impl StreamScreenSource {
         caps.apply_to(&mut info.capabilities);
         if let Some(ctrl) = self.active.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             ctrl.explicit_control_ack.store(info.capabilities.explicit_control_ack, Ordering::Release);
+            ctrl.own_repeats.store(caps.own_repeats, Ordering::Release);
         }
     }
 
@@ -1304,6 +1321,10 @@ struct WriteQueue {
     /// Highest release `seq` confirmed by the host (or advanced on unsolicited
     /// revocation / disconnect / terminal exit).
     release_done_seq: u64,
+    /// What the host said last (`ServerMsg::RepeatsOwned`, before each grant
+    /// and again when a new connection's screen refuses): the lease's keys
+    /// repeat only when this viewer says so.
+    repeats_owned: bool,
 }
 
 impl WriteQueue {
@@ -1372,6 +1393,10 @@ struct StreamControl {
     deliver_q: Mutex<DeliverQueue>,
     deliver_cvar: Condvar,
     explicit_control_ack: AtomicBool,
+    /// The host's helper lists `own-repeats` ([`HostCapabilities::own_repeats`]):
+    /// the writer sends `ClientMsg::OwnRepeats` before each connection's first
+    /// Take Control.
+    own_repeats: AtomicBool,
     /// Live worker thread count owned by this handle (used by tests to prove
     /// zero threads survive drop).
     live_threads: AtomicUsize,
@@ -1405,12 +1430,14 @@ impl StreamControl {
                 pending_take_seq: None,
                 release_req_seq: 0,
                 release_done_seq: 0,
+                repeats_owned: false,
             }),
             write_cvar: Condvar::new(),
             release_cvar: Condvar::new(),
             deliver_q: Mutex::new(DeliverQueue { events: VecDeque::new(), stop: false, finish: false }),
             deliver_cvar: Condvar::new(),
             explicit_control_ack: AtomicBool::new(explicit_control_ack),
+            own_repeats: AtomicBool::new(false),
             #[cfg(test)]
             waits: Mutex::new(Vec::new()),
             live_threads: AtomicUsize::new(0),
@@ -1602,6 +1629,8 @@ fn spawn_writer(ctrl: Arc<StreamControl>, info: Arc<Mutex<ScreenInfo>>, mut writ
         .name(tname)
         .spawn(move || {
             let _guard = ThreadGuard::enter(ctrl.clone());
+            // This connection's helper heard `ClientMsg::OwnRepeats`.
+            let mut declared_repeats = false;
             loop {
                 enum NextWrite {
                     Ack(u64),
@@ -1642,6 +1671,17 @@ fn spawn_writer(ctrl: Arc<StreamControl>, info: Arc<Mutex<ScreenInfo>>, mut writ
                         }
                     }
                     NextWrite::Cmd(WriteCmd::Control { on, seq }) => {
+                        // Before the connection's first Take Control, and only
+                        // to a helper that says it takes it: an older one ends
+                        // the stream at a message it doesn't know, so a screen
+                        // that is only watched never sends it.
+                        if on && !declared_repeats && ctrl.own_repeats.load(Ordering::Acquire) {
+                            if write_client_msg(&mut writer, &ClientMsg::OwnRepeats).is_err() {
+                                ctrl.fire_cancel();
+                                break;
+                            }
+                            declared_repeats = true;
+                        }
                         let explicit_ack = ctrl.explicit_control_ack.load(Ordering::Acquire);
                         let msg = if explicit_ack { ClientMsg::ControlSeq { on, seq } } else { ClientMsg::Control { on } };
                         if write_client_msg(&mut writer, &msg).is_err() {
@@ -1740,6 +1780,7 @@ fn run_session(
         let mut inf = info.lock().unwrap_or_else(|e| e.into_inner());
         host_caps.apply_to(&mut inf.capabilities);
         ctrl.explicit_control_ack.store(inf.capabilities.explicit_control_ack, Ordering::Release);
+        ctrl.own_repeats.store(host_caps.own_repeats, Ordering::Release);
     }
     let mut attempt: usize = 0;
 
@@ -1817,6 +1858,7 @@ fn run_session(
             wq.frame_accepted_gen = 0;
             wq.control_state = ControlState::Idle;
             wq.pending_take_seq = None;
+            wq.repeats_owned = false;
             if wq.paused {
                 wq.cmds.push_back(WriteCmd::Pause(true));
             }
@@ -2113,6 +2155,11 @@ fn run_session(
                         ctrl.push_event(LiveEvent::Status(LiveStatus::Warning(message)));
                     }
                 }
+                Ok(Some(DecodedServerMsg::RepeatsOwned { owned })) => {
+                    // Said right before each grant, for the lease it grants,
+                    // and with `false` when a new connection's screen refuses.
+                    ctrl.write_q.lock().unwrap_or_else(|e| e.into_inner()).repeats_owned = owned;
+                }
                 Ok(None) => break,
                 Err(e) if e.kind() == io::ErrorKind::InvalidData => {
                     protocol_error = Some(e.to_string());
@@ -2134,6 +2181,7 @@ fn run_session(
             wq.connected = false;
             wq.control_state = ControlState::Idle;
             wq.pending_take_seq = None;
+            wq.repeats_owned = false;
             wq.pending_ack = None;
             wq.queued_input_events = 0;
             wq.queued_input_bytes = 0;
@@ -3346,6 +3394,9 @@ impl ScreenSource for StreamScreenSource {
                 let seq = wq.alloc_control_seq();
                 wq.control_state = ControlState::Requested;
                 wq.pending_take_seq = Some(seq);
+                // (A helper that takes the person's repeats says again, right
+                // before its grant.)
+                wq.repeats_owned = false;
                 wq.cmds.push_back(WriteCmd::Control { on: true, seq });
                 ctrl.write_cvar.notify_one();
             }
@@ -3400,7 +3451,7 @@ impl ScreenSource for StreamScreenSource {
         self.release_control_and_wait_with_timeout(final_events, RELEASE_ACK_TIMEOUT)
     }
 
-    fn send_input(&self, events: Vec<SyntheticEvent>) {
+    fn send_input(&self, mut events: Vec<SyntheticEvent>) {
         if events.is_empty() {
             return;
         }
@@ -3411,8 +3462,27 @@ impl ScreenSource for StreamScreenSource {
         if wq.control_state != ControlState::Held || !wq.connected || wq.terminal {
             return;
         }
+        // A screen that didn't take the lease's repeats repeats the keys
+        // itself, and a helper from before them drops the whole message (a
+        // release in it too) at the first.
+        if !wq.repeats_owned {
+            events.retain(|ev| !matches!(ev, SyntheticEvent::Repeat { .. }));
+            if events.is_empty() {
+                return;
+            }
+        }
         wq.push_input_bounded(events);
         ctrl.write_cvar.notify_one();
+    }
+
+    /// While the person holds control of a lease whose keys the host's
+    /// screen repeats only when told: a helper that lists `own-repeats`
+    /// said so right before its grant, and no new connection's screen has
+    /// refused since. Anywhere else the screen repeats the keys itself.
+    fn forwards_repeats(&self) -> bool {
+        let Some(ctrl) = self.active.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return false };
+        let wq = ctrl.write_q.lock().unwrap_or_else(|e| e.into_inner());
+        wq.repeats_owned && wq.control_state == ControlState::Held && wq.connected && !wq.terminal
     }
 
     fn join_clipboard(&self) -> Option<Box<dyn Send>> {
@@ -4353,6 +4423,60 @@ mod tests {
         assert_eq!(read_client_msg(&mut host).unwrap(), Some(ClientMsg::Pause { paused: true }));
 
         drop(handle);
+    }
+
+    /// The person's own key repeats reach a host's screen only where the
+    /// host's helper lists `own-repeats` and says, right before its grant,
+    /// that the screen took them. Anywhere else the screen repeats the keys
+    /// itself: a repeat sent there types the key twice, and an older helper
+    /// drops the whole message at it, the release with it.
+    #[test]
+    fn a_hosts_screen_gets_the_persons_repeats_only_where_it_took_them() {
+        const OLDER: &str = r#"{"proto":1,"commands":["follow","stream"],"capabilities":["control-ack"]}"#;
+        const NEWER: &str = r#"{"proto":1,"commands":["follow","stream"],"capabilities":["control-ack","own-repeats"]}"#;
+        let keys = |repeat: bool| {
+            let mut keys = vec![SyntheticEvent::Key { key: 30, pressed: true }, SyntheticEvent::Key { key: 30, pressed: false }];
+            if repeat {
+                keys.insert(1, SyntheticEvent::Repeat { key: 30 });
+            }
+            keys
+        };
+        // (What the helper can do, what it says of the screen before its
+        // grant, and whether the person's repeats go.)
+        for (said, owned, forwards) in [(OLDER, None, false), (NEWER, Some(true), true), (NEWER, Some(false), false)] {
+            let caps = HostCapabilities::parse_protocol_json(said).unwrap();
+            let asks = caps.own_repeats;
+            let (opener, mut hosts) = MockOpener::with_hosts(1);
+            let mut host = hosts.remove(0);
+            let src = StreamScreenSource::with_host_cache(remote_info("qa"), opener, Arc::new(HostProtocolCache::fixed(caps)));
+            let (ev_tx, ev_rx) = channel();
+            let handle = src.watch_live(
+                Vec::new(),
+                Box::new(move |ev| {
+                    let _ = ev_tx.send(ev);
+                }),
+            );
+            let f1 = solid_frame(64, 64, [1, 2, 3, 255]);
+            write_server_msg(&mut host, &ServerMsg::Frame { seq: 1, delta: encode_delta(&f1, None, TileEncoding::PackedStream, 1).unwrap().encode_bytes() }).unwrap();
+            assert_eq!(read_client_msg(&mut host).unwrap(), Some(ClientMsg::Ack { seq: 1 }), "{said}");
+            let _ = recv_within(&ev_rx, "frame 1");
+            src.note_live_frame_accepted();
+            src.set_controlled(true).unwrap();
+            if asks {
+                assert_eq!(read_client_msg(&mut host).unwrap(), Some(ClientMsg::OwnRepeats));
+            }
+            let Some(ClientMsg::ControlSeq { on: true, seq }) = read_client_msg(&mut host).unwrap() else { panic!("expected Take Control after {said}") };
+            if let Some(owned) = owned {
+                write_server_msg(&mut host, &ServerMsg::RepeatsOwned { owned }).unwrap();
+            }
+            write_server_msg(&mut host, &ServerMsg::Control { held: true, seq, reason: None }).unwrap();
+            assert!(matches!(recv_within(&ev_rx, "control grant"), LiveEvent::Control { held: true, .. }));
+            assert_eq!(src.forwards_repeats(), forwards, "{said} said {owned:?}");
+            src.send_input(keys(true));
+            let Some(ClientMsg::Input { json_events }) = read_client_msg(&mut host).unwrap() else { panic!("expected the keys") };
+            assert_eq!(serde_json::from_str::<Vec<SyntheticEvent>>(&json_events).unwrap(), keys(forwards), "{said} said {owned:?}");
+            drop(handle);
+        }
     }
 
     #[test]

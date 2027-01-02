@@ -3668,6 +3668,16 @@ the Book: a worker with progress, a child view, a drawing, a menu.)
   it is visible) until `false` or the window closes; app_server counts
   these in `PowerStatus::app_inhibitors`. The Viewer and Quick Look hold
   one while a video plays.
+* The keyboard coming to the window or leaving it (for another window,
+  or for a menu of its own): `View::window_activated(active)` tells the
+  window's own view, and `.on_window_activated(listener)` tells an
+  element anywhere in the window while it shows, as
+  `.on_focus_changed(listener)` tells it of the keyboard moving within
+  the window. A part of a window that holds keys down for the person
+  somewhere else lets go of them in both, because the person's releases
+  go where the keyboard went. An Agent Screen's pane does this with the
+  keys it pressed on the screen, in whatever app shows it (see "Agent
+  Screens").
 * Every key: `cx.set_keyboard_capture(true)` asks for the keys that
   Olo's shortcuts would take, while the window is in front, until
   `false` or the window closes. The person is asked once for each run of
@@ -16163,6 +16173,28 @@ nothing); nothing while no key is held.
 Chrome and other programs bind the seat at the version they know: those
 at 9 or under repeat by their own timers still, and a late release can
 still type their key again.
+
+A viewer that sends a person's keys on to another app_server (an Agent
+Screen's, under Take Control) makes the repeats of those keys itself.
+The person's own app_server already repeats each key held and knows when
+it is let go. The screen's timer counted from when the press arrived, so
+a release held up on its way (the viewer's UI thread busy) typed the key
+again, and a viewer stalled for 0.6 s typed one press 14 times. The
+viewer asks with `Request::OwnRepeats` and forwards each repeat it gets
+as `SyntheticEvent::Repeat`. The screen's timer never repeats a key that
+connection pressed (the IPC handler names the connection in
+`KeyRepeat::by_owner` while it makes its events), and each `Repeat` for
+the key it holds is one repeat, sent and counted as the timer's are.
+`Repeat` names the key the viewer pressed. Where the screen's keymap
+sent that key on as another (⌘← as Home, ⌥⌫ as Ctrl+Backspace in the
+Mac profile), the key it sent on repeats. A `Repeat` for a key already
+let go, or from another connection, does nothing. The request lasts until the connection ends or sends
+`ReleaseInput`, and a key of its still down then stays down without
+repeating. An older app_server refuses the request and repeats the keys
+by its own timer, as before. Keyboards of version 9 and under (Chrome)
+repeat by their own timers on the screen too.
+`input_handler::key_repeat_tests` holds a viewer's key past the repeat
+delay and counts what the window heard.
 
 ## Keyboard layouts (olo_system host_keyboard and xkb_registry, olo_protocol letters.rs, app_server computer_layout.rs, Preferences keyboard_layouts.rs)
 
@@ -38872,8 +38904,9 @@ wheel and keys over the picture go to that screen through another worker
 over a connection kept to it, moves run together to the last (keys by
 their evdev codes on a US keyboard, the agent's, from the keys the kit
 names; Ctrl, Shift and Alt pressed and let go as each key event says, a
-held key repeated by the screen, Tab and ⌃Tab to the screen too, ⌘K
-still stopping), with a ring in the keyboard-navigation color round
+held key repeated when the person's desktop repeats it (below), Tab and
+⌃Tab to the screen too, ⌘K still stopping), with a ring in the
+keyboard-navigation color round
 the picture, until Stop Controlling (everything held let go). New Screen starts one that is new: its name is the first of "agent", "agent-2", … that no screen there is has, running, stopped or archived, and that nothing is kept under (`screens::new_name`; with `free_name`, which looks only at the running ones and is what `olo-screen start` with no name uses so that an agent gets its stopped "agent" back, New Screen started a stopped or archived screen again, its history and Chrome profile with it); Stop
 Screen… ends one after asking. A viewer running on an agent screen
 leaves that screen out of its list. While any screen runs (other than
@@ -38886,6 +38919,39 @@ them, so they don't wake whoever follows the listing);
 clicking it runs `olo-screen watch`. Test it in a sandbox: a private
 `XDG_RUNTIME_DIR`, a fixture HOME and XDG dirs (the screen runs the real
 programs), and a second screen to run the viewer on.
+
+A key held on the picture repeats on the screen when the person's own
+desktop repeats it, as a character sent as text already did (see "Key
+repeat" for the screen's side). The viewer's input connection asks for
+`Request::OwnRepeats` right after `Request::OwnInput`. While the screen
+has agreed on the connection in use (`ScreenSource::forwards_repeats`),
+the pane sends each repeat the kit reports (a `KeyDownEvent` with
+`is_held`) on as `SyntheticEvent::Repeat` of the key its press sent.
+The screen's own timer counted from when the press arrived, so a
+release held up on the way (the viewer's UI thread busy, or the reply
+to a pointer move ahead of it) typed the key again. A viewer stalled
+for 0.4 s typed one press 7 times. A screen from before the request
+repeats held keys by its own timer as before. The input worker drops
+any repeat bound for it, because that screen refuses a request with a
+repeat in it whole, releases included.
+
+When the keyboard leaves the picture, for another part of its window
+(the viewer's sidebar) or with the window (a click in another window,
+⌘Tab, a menu of the window's own), the pane lets go of every key and
+modifier it pressed on the screen and forgets them. It keeps control.
+The person's releases go where the keyboard went, so a key held as it
+left used to stay down on the screen and repeat 35 times a second, and
+a Shift left down made the person's clicks there Shift-clicks. The next
+key on the picture presses the modifiers held then. The pane hears the
+keyboard leave the picture with `on_focus_changed` and leave the window
+with `on_window_activated`, the kit's hook for any element, because only
+a window's own view is told `window_activated` and the pane can be in
+any app's window.
+`a_held_key_repeats_on_the_screen_when_the_persons_desktop_repeats_it`
+and `the_keyboard_leaving_the_picture_lets_go_of_what_it_held` in
+screen-pane's `pane` tests, and
+`a_screen_is_sent_the_persons_repeats_only_where_it_takes_them` in its
+`local` tests, cover both.
 
 Agents learn all this from the **`olo-screens` skill**
 (`apps/screen/SKILL.md`): a real session (`--tty-udev`, at start and
@@ -39657,6 +39723,32 @@ Agent Screens' sidebar, and the rows and pane in Rex.
   and 42.8 and 34.0, after. One build's two runs differ by more than
   the builds do: the round trip is what is timed, and what owning
   adds to it can't be told from it.
+- **Key repeat.** A viewer makes the repeats of the keys it sends
+  (see "Key repeat" above), and a host's helper carries them to the
+  screen. A pane whose host's helper lists `own-repeats` in
+  `--protocol` sends `ClientMsg::OwnRepeats` before the connection's
+  first Take Control. For each lease, the helper then opens the input
+  connection, sends `Request::OwnInput` and `Request::OwnRepeats`, and
+  tells the pane the screen's answer right before the grant
+  (`ServerMsg::RepeatsOwned`). The pane sends `SyntheticEvent::Repeat`
+  only while it holds a lease whose screen agreed
+  (`StreamScreenSource::forwards_repeats`). While the pane makes the
+  lease's repeats, the helper asks again on every new connection, such
+  as the one it opens after a lost reply. A refusal there reaches the
+  pane as `RepeatsOwned { owned: false }` and holds for the rest of the
+  lease. A screen that refused repeats the lease's keys by its own
+  timer, so the helper drops the pane's repeats for it. An app_server
+  from before the request would also refuse the whole batch, releases
+  included. The pane sends neither `OwnRepeats` nor a repeat to a
+  helper without `own-repeats`, which ends the stream at a message it
+  doesn't know and drops a whole input message that holds a repeat.
+  The helper sends `RepeatsOwned` only to a pane that sent
+  `OwnRepeats`. With an older pane, helper or app_server anywhere in
+  the chain, the screen repeats held keys by its own timer, as before.
+  `a_screen_stream_passes_the_persons_repeats_only_to_a_screen_that_took_them`
+  (rex-link's `screens` tests) and
+  `a_hosts_screen_gets_the_persons_repeats_only_where_it_took_them`
+  (screen-pane's `stream`) test both ends.
 - **`screen history-stream NAME`** and **`screen export NAME`**: the
   recorded history (its actions and its frames' index, then a frame at
   a time on request, as tile deltas) and an MP4 made on the host and
@@ -55859,7 +55951,7 @@ four-layer stack with zero polling at rest:
    `stop-expected-started`, `delete-expected`, `clear-expected`, `archive-expected`,
    `control-lock`, `control-ack`, `export-part-ranges`,
    `discontiguous_part`, `history-snapshot-done`, `history-frame-error`,
-   `warning-status`). The `ArchiveExpected` request requires
+   `warning-status`, `own-repeats`). The `ArchiveExpected` request requires
    `archive-expected`. Rex sends `archive --expected-archive JSON NAME`
    or the corresponding `unarchive` command. The option comes first
    so an older helper cannot mistake the name for an unchecked request.

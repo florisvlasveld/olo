@@ -545,6 +545,10 @@ pub struct IpcState {
     /// somebody holds input so: nothing is kept for any other
     /// connection's synthetic input.
     pub owned_input: Vec<(Rc<Conn>, Vec<HeldInput>)>,
+    /// Connections that make the repeats of the keys they press
+    /// (`Request::OwnRepeats`, key_repeat.rs), until they end or give up
+    /// their input (`Request::ReleaseInput`).
+    pub own_repeats: Vec<Rc<Conn>>,
     /// What each connection's synthetic events put down and haven't let
     /// go: after a press of its is refused, all it may let go (`Sift`).
     pub put_down: PutDown,
@@ -764,6 +768,7 @@ pub fn init<B: Backend + 'static>(handle: &LoopHandle<'static, AnvilState<B>>, w
         layouts_asked: None,
         roster: Default::default(),
         owned_input: Vec::new(),
+        own_repeats: Vec::new(),
         put_down: PutDown::default(),
         pending_screenshots: Vec::new(),
         recording: None,
@@ -905,6 +910,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             Request::Ping
                 | Request::OwnInput
                 | Request::ReleaseInput
+                | Request::OwnRepeats
                 | Request::ListWindows
                 | Request::BeginOtalkLaunch
                 | Request::Announce { .. }
@@ -1812,6 +1818,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 // before it, never left down.)
                 let mut sift = Sift::default();
                 let mut full = false;
+                // (A connection that makes its keys' repeats is named while
+                // each event of its is made: a key it presses isn't repeated
+                // by the timer, and a `Repeat` it sends is one. key_repeat.rs.)
+                let by_owner = self.ipc.own_repeats.iter().any(|who| Rc::ptr_eq(who, conn)).then(|| Rc::downgrade(conn));
                 for e in events {
                     let held = self.ipc.put_down.of(conn).to_vec();
                     if !sift.admit(&e, &held, |window| self.pointer_misses(window)) {
@@ -1845,7 +1855,14 @@ impl<B: Backend + 'static> AnvilState<B> {
                     // the list with nothing down on the seat.)
                     let what = e.clone();
                     let hand = self.hand_of(conn);
-                    if self.synthetic_input_by(e, hand) {
+                    let pressed = match &what {
+                        olo_protocol::SyntheticEvent::Key { key, pressed: true } => Some(*key),
+                        _ => None,
+                    };
+                    self.key_repeat.by_owner = by_owner.clone().map(|who| (who, pressed));
+                    let made = self.synthetic_input_by(e, hand);
+                    self.key_repeat.by_owner = None;
+                    if made {
                         self.ipc.put_down.made(conn, &what);
                     }
                 }
@@ -1869,6 +1886,13 @@ impl<B: Backend + 'static> AnvilState<B> {
                 if self.ipc.owned_input.iter().any(|(who, _)| Rc::ptr_eq(who, conn)) {
                     self.input_closed(conn);
                     self.ipc.put_down.closed(conn);
+                }
+                self.key_repeat_forget(conn);
+                Reply::Ok
+            }
+            Request::OwnRepeats => {
+                if !self.ipc.own_repeats.iter().any(|who| Rc::ptr_eq(who, conn)) {
+                    self.ipc.own_repeats.push(conn.clone());
                 }
                 Reply::Ok
             }

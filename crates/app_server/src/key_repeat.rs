@@ -24,11 +24,30 @@
 //! ends the repeating before a repeat is sent, however late the timer
 //! fired; and a key still down after a hold repeats on from then, with
 //! no burst for the time missed.
+//!
+//! A viewer that sends a person's keys on to another app_server (an
+//! Agent Screen's) makes the repeats of those keys itself
+//! (`Request::OwnRepeats`). The person's own app_server repeats each key
+//! held and knows when it is let go. Repeated here as well, by a timer
+//! counting from when the press arrived, a key whose release was held up
+//! on its way (the viewer busy) was typed again. The timer never repeats
+//! a key such a connection pressed; each `SyntheticEvent::Repeat` the
+//! connection sends for it is one repeat, sent as the timer's are. The
+//! IPC handler names the connection while it makes that connection's
+//! events (`by_owner`), with the key it presses, and a key that starts
+//! repeating then is that connection's to repeat (`owned`), until another
+//! key takes over or none repeats. A `Repeat` names the key the
+//! connection pressed, which the screen's keymap may have sent on as
+//! another (⌥⌫ as Ctrl+Backspace in the Mac profile): it repeats
+//! whichever key that press made.
 
-use std::time::{Duration, Instant};
+use std::{
+    rc::{Rc, Weak},
+    time::{Duration, Instant},
+};
 
 use smithay::{
-    input::keyboard::Keycode,
+    input::keyboard::{KeyboardHandle, Keycode},
     reexports::calloop::{
         RegistrationToken,
         timer::{TimeoutAction, Timer},
@@ -36,7 +55,10 @@ use smithay::{
     utils::SERIAL_COUNTER,
 };
 
-use crate::state::{AnvilState, Backend};
+use crate::{
+    ipc::Conn,
+    state::{AnvilState, Backend},
+};
 
 /// The key repeating, if one is: its code and its press's time (the
 /// keyboard's clock, milliseconds), which tell one press of a key from
@@ -48,6 +70,15 @@ pub struct KeyRepeat {
     armed: Option<(Key, RegistrationToken)>,
     /// When the next repeat is due.
     due: Option<Instant>,
+    /// The connection whose synthetic event is being made now, where it
+    /// makes its keys' repeats itself (`Request::OwnRepeats`), and the key
+    /// the event presses, if it presses one (an evdev code): set by the
+    /// IPC handler before the event reaches the seat, and cleared after.
+    pub(crate) by_owner: Option<(Weak<Conn>, Option<u32>)>,
+    /// The key repeating, where the connection that pressed it makes its
+    /// repeats: that connection, and the key it pressed (which the keymap
+    /// may have sent on as the key repeating).
+    owned: Option<(Key, Weak<Conn>, Option<u32>)>,
     /// How many repeats were sent (the tests', and `{"type":"timings"}`'s).
     pub sent: u64,
 }
@@ -65,18 +96,27 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     /// `SeatHandler::repeatable_key_changed`: asked with the keyboard's
     /// state locked, so nothing of the keyboard but `repeatable` here):
     /// its timer started for its first repeat, the repeat delay after
-    /// its press was sent; the one before stopped.
+    /// its press was sent; the one before stopped. No timer for a key
+    /// pressed by a connection that makes its keys' repeats itself.
     pub fn key_repeat_changed(&mut self) {
         let Some(keyboard) = self.seat.get_keyboard() else { return };
         let now = keyboard.repeatable();
-        if now.map(|(code, time, _)| (code, time)) == self.key_repeat.armed.as_ref().map(|(key, _)| *key) {
+        let key = now.map(|(code, time, _)| (code, time));
+        // (A key that starts repeating while such a connection's event is
+        // made was pressed by it. Any other change ends its hold.)
+        if let (Some(key), Some((owner, pressed))) = (key, &self.key_repeat.by_owner) {
+            self.key_repeat.owned = Some((key, owner.clone(), *pressed));
+        } else if self.key_repeat.owned.as_ref().is_some_and(|(owned, ..)| Some(*owned) != key) {
+            self.key_repeat.owned = None;
+        }
+        if key == self.key_repeat.armed.as_ref().map(|(key, _)| *key) {
             return;
         }
         if let Some((_, timer)) = self.key_repeat.armed.take() {
             self.handle.remove(timer);
         }
         let (rate, delay) = (self.settings.keyboard.repeat_rate_hz, self.settings.keyboard.repeat_delay_ms);
-        let Some((code, time, at)) = now.filter(|_| rate > 0) else { return };
+        let Some((code, time, at)) = now.filter(|_| rate > 0 && self.key_repeat.owned.is_none()) else { return };
         let key = (code, time);
         let every = Duration::from_secs(1) / rate as u32;
         let due = at + Duration::from_millis(delay.max(0) as u64);
@@ -104,16 +144,51 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             return;
         }
         let Some(keyboard) = self.seat.get_keyboard() else { return };
-        let sent = keyboard
-            .repeatable()
-            .filter(|(code, time, _)| (*code, *time) == key)
-            // (Its time on the keyboard's clock: its press's, and what has passed since.)
-            .is_some_and(|(_, time, at)| keyboard.send_repeat(SERIAL_COUNTER.next_serial(), time.wrapping_add(at.elapsed().as_millis() as u32)));
-        if sent {
-            self.key_repeat.sent += 1;
-        } else if let Some((_, timer)) = self.key_repeat.armed.take() {
+        let sent = keyboard.repeatable().filter(|(code, time, _)| (*code, *time) == key).is_some_and(|(_, time, at)| self.repeat_once(&keyboard, time, at));
+        if !sent && let Some((_, timer)) = self.key_repeat.armed.take() {
             self.handle.remove(timer);
         }
+    }
+
+    /// One repeat of `key` (an evdev code), asked for by the connection
+    /// named in `by_owner` (`SyntheticEvent::Repeat`): sent only where
+    /// that connection's press of `key` made the key repeating now (the
+    /// same key, or the one the keymap sent on for it). A repeat asked
+    /// for after the release, or by any other connection, does nothing:
+    /// the timer repeats every other key already.
+    pub(crate) fn key_repeat_asked(&mut self, key: u32) {
+        let Some(keyboard) = self.seat.get_keyboard() else { return };
+        let Some((code, time, at)) = keyboard.repeatable() else { return };
+        let theirs = match (&self.key_repeat.owned, &self.key_repeat.by_owner) {
+            (Some((owned, owner, pressed)), Some((asker, _))) => *owned == (code, time) && owner.ptr_eq(asker) && pressed.map_or(key.checked_add(8) == Some(code.raw()), |pressed| pressed == key),
+            _ => false,
+        };
+        if theirs {
+            self.repeat_once(&keyboard, time, at);
+        }
+    }
+
+    /// `conn` no longer makes its keys' repeats: it ended, or gave up its
+    /// input (`Request::ReleaseInput`). A key of its still down repeats no
+    /// more, as nobody is left to say when; its next presses, if any,
+    /// repeat by the timer.
+    pub fn key_repeat_forget(&mut self, conn: &Rc<Conn>) {
+        self.ipc.own_repeats.retain(|who| !Rc::ptr_eq(who, conn));
+        if self.key_repeat.owned.as_ref().is_some_and(|(_, owner, _)| owner.ptr_eq(&Rc::downgrade(conn))) {
+            self.key_repeat.owned = None;
+        }
+    }
+
+    /// One repeat of the key repeating now (pressed at `time` on the
+    /// keyboard's clock, and sent on at `at`) to the keyboards of its
+    /// client that take them, counted. False where none does.
+    fn repeat_once(&mut self, keyboard: &KeyboardHandle<Self>, time: u32, at: Instant) -> bool {
+        // (Its time on the keyboard's clock: its press's, and what has passed since.)
+        let sent = keyboard.send_repeat(SERIAL_COUNTER.next_serial(), time.wrapping_add(at.elapsed().as_millis() as u32));
+        if sent {
+            self.key_repeat.sent += 1;
+        }
+        sent
     }
 }
 

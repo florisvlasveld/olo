@@ -1652,8 +1652,10 @@ pub fn run(args: Vec<String>) -> ! {
         Some("--protocol") => {
             // (`install-repo`: `install` takes `--repo`. A helper from before it ignores the
             // flag and installs the official release of the tag, so Armada's daemon asks a
-            // fork's release only of a helper that says this.)
-            let mut caps = vec!["control-ack", "warning-status", "history-frame-error", "history-snapshot-done", "export-part-ranges", "install-repo", "list-current"];
+            // fork's release only of a helper that says this. `own-repeats`: `stream` takes a
+            // viewer's `OwnRepeats` and its `repeat` events, and says before each grant
+            // whether the screen repeats the lease's keys only when told.)
+            let mut caps = vec!["control-ack", "warning-status", "history-frame-error", "history-snapshot-done", "export-part-ranges", "install-repo", "list-current", "own-repeats"];
             let prog = prefix().join("bin/olo-screen");
             if prog.is_file() && host_cli_supports_export_part(&prog) {
                 caps.push("discontiguous_part");

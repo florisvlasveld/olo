@@ -222,10 +222,26 @@ fn peer_belongs_to_session(peer_pid: i32, session_pid: i32) -> bool {
 }
 
 /// Only pointer moves and key/button releases are safe to retry if a reply is
-/// lost after writing; duplicating a click or key press can trigger unintended
-/// double clicks or double typing.
+/// lost after writing; duplicating a click, a key press or a key's repeat can
+/// trigger unintended double clicks or double typing.
 fn is_retry_safe(events: &[SyntheticEvent]) -> bool {
     events.iter().all(|e| matches!(e, SyntheticEvent::Move { .. } | SyntheticEvent::Key { pressed: false, .. } | SyntheticEvent::Button { pressed: false, .. }))
+}
+
+/// What the connection sends of `input`: all of it but the person's repeats
+/// where the screen didn't take `Request::OwnRepeats` on it (`owns_repeats`
+/// false). Such a screen repeats held keys itself, and one from before the
+/// request refuses a request with a repeat in it whole, releases included.
+/// None where nothing is left to send.
+fn as_sent(input: &Request, owns_repeats: bool) -> Option<std::borrow::Cow<'_, Request>> {
+    let repeat = |e: &SyntheticEvent| matches!(e, SyntheticEvent::Repeat { .. });
+    match input {
+        Request::Synthetic { events } if !owns_repeats && events.iter().any(repeat) => {
+            let events: Vec<SyntheticEvent> = events.iter().filter(|e| !repeat(e)).cloned().collect();
+            (!events.is_empty()).then_some(std::borrow::Cow::Owned(Request::Synthetic { events }))
+        }
+        input => Some(std::borrow::Cow::Borrowed(input)),
+    }
 }
 
 struct ControlSession {
@@ -233,14 +249,19 @@ struct ControlSession {
     lock: Option<ControlLock>,
     wayland_display: String,
     input_tx: Sender<LocalInputCmd>,
+    /// Whether the input worker's connection took `Request::OwnRepeats`
+    /// (`ScreenSource::forwards_repeats`): set by the worker at each
+    /// connection, false while it has none.
+    repeats: Arc<AtomicBool>,
     _input_join: JoinHandle<()>,
 }
 
 /// Spawn one input worker bound exclusively to `pinned` (verifying `pidfd` and
 /// `SO_PEERCRED` on every connection so a replacement session can never receive
 /// late events), with bounded socket timeouts, serializing final release events
-/// strictly before dropping `ControlLock`.
-fn spawn_bound_input_worker(name: String, pinned: PinnedSession, timeout: Duration) -> std::io::Result<(Sender<LocalInputCmd>, JoinHandle<()>)> {
+/// strictly before dropping `ControlLock`. `repeats` says whether its
+/// connection took `Request::OwnRepeats`.
+fn spawn_bound_input_worker(name: String, pinned: PinnedSession, repeats: Arc<AtomicBool>, timeout: Duration) -> std::io::Result<(Sender<LocalInputCmd>, JoinHandle<()>)> {
     let (tx, rx) = channel::<LocalInputCmd>();
     let worker = move || {
         let mut client: Option<Client> = None;
@@ -264,16 +285,16 @@ fn spawn_bound_input_worker(name: String, pinned: PinnedSession, timeout: Durati
                             }
                         }
                     }
-                    send_input_batch_to(&mut client, &pinned, &name, events, timeout);
+                    send_input_batch_to(&mut client, &repeats, &pinned, &name, events, timeout);
                 }
                 LocalInputCmd::Text(text) => {
                     // (Once: a reply that was lost is no reason to type it
                     // twice.)
-                    send_input_to(&mut client, &pinned, &name, &Request::InsertText { text }, 1, timeout);
+                    send_input_to(&mut client, &repeats, &pinned, &name, &Request::InsertText { text }, 1, timeout);
                 }
                 LocalInputCmd::Release { final_events, mut lock, done } => {
                     if (client.is_some() || !final_events.is_empty())
-                        && let Some(c) = input_client(&mut client, &pinned, Instant::now() + timeout)
+                        && let Some(c) = input_client(&mut client, &repeats, &pinned, Instant::now() + timeout)
                     {
                         // Only the compositor knows which presses still
                         // belong to us. A lost reply must not replay them.
@@ -312,26 +333,41 @@ fn spawn_bound_input_worker(name: String, pinned: PinnedSession, timeout: Durati
     Ok((tx, spawned?))
 }
 
-fn send_input_batch_to(client: &mut Option<Client>, pinned: &PinnedSession, name: &str, mut events: Vec<SyntheticEvent>, timeout: Duration) -> bool {
+fn send_input_batch_to(client: &mut Option<Client>, repeats: &AtomicBool, pinned: &PinnedSession, name: &str, mut events: Vec<SyntheticEvent>, timeout: Duration) -> bool {
     run_together(&mut events);
     if events.is_empty() {
         return true;
     }
     let max_attempts = if is_retry_safe(&events) { 2 } else { 1 };
-    send_input_to(client, pinned, name, &Request::Synthetic { events }, max_attempts, timeout)
+    send_input_to(client, repeats, pinned, name, &Request::Synthetic { events }, max_attempts, timeout)
 }
 
-fn input_client<'a>(client: &'a mut Option<Client>, pinned: &PinnedSession, deadline: Instant) -> Option<&'a mut Client> {
+/// The input connection, made if there is none: it says its input is its own
+/// (`Request::OwnInput`), then that its keys repeat only when it says so
+/// (`Request::OwnRepeats`), and `repeats` keeps whether the screen took that.
+fn input_client<'a>(client: &'a mut Option<Client>, repeats: &AtomicBool, pinned: &PinnedSession, deadline: Instant) -> Option<&'a mut Client> {
     if Instant::now() >= deadline || !pinned.is_alive() {
         *client = None;
+        repeats.store(false, Ordering::Release);
         return None;
     }
     if client.is_none() {
+        repeats.store(false, Ordering::Release);
         let mut fresh = pinned.connect_verified(deadline)?;
-        // A screen started before OwnInput still accepts ordinary input.
-        if matches!(fresh.request(&Request::OwnInput), Err(e) if !matches!(e, olo_protocol::ClientError::Server(_))) {
-            return None;
-        }
+        // A screen started before OwnInput still accepts ordinary input. It
+        // repeats the keys it is sent itself, as a screen from before
+        // OwnRepeats does, and isn't asked for OwnRepeats, which it doesn't
+        // know either.
+        let owns_repeats = match fresh.request(&Request::OwnInput) {
+            Ok(_) => match fresh.request(&Request::OwnRepeats) {
+                Ok(reply) => matches!(reply, Reply::Ok),
+                Err(olo_protocol::ClientError::Server(_)) => false,
+                Err(_) => return None,
+            },
+            Err(olo_protocol::ClientError::Server(_)) => false,
+            Err(_) => return None,
+        };
+        repeats.store(owns_repeats, Ordering::Release);
         *client = Some(fresh);
     }
     let c = client.as_mut()?;
@@ -339,11 +375,12 @@ fn input_client<'a>(client: &'a mut Option<Client>, pinned: &PinnedSession, dead
     Some(c)
 }
 
-fn send_input_to(client: &mut Option<Client>, pinned: &PinnedSession, name: &str, input: &Request, max_attempts: u32, timeout: Duration) -> bool {
+fn send_input_to(client: &mut Option<Client>, repeats: &AtomicBool, pinned: &PinnedSession, name: &str, input: &Request, max_attempts: u32, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     for _ in 0..max_attempts {
-        let Some(c) = input_client(client, pinned, deadline) else { return false };
-        match c.request(input) {
+        let Some(c) = input_client(client, repeats, pinned, deadline) else { return false };
+        let Some(sent) = as_sent(input, repeats.load(Ordering::Acquire)) else { return true };
+        match c.request(&sent) {
             Ok(Reply::Ok) => return true,
             Err(olo_protocol::ClientError::Server(message)) => {
                 // Explicit server refusal: never retry.
@@ -354,6 +391,7 @@ fn send_input_to(client: &mut Option<Client>, pinned: &PinnedSession, name: &str
             Err(e) => {
                 tracing::warn!("input to screen {name}: {e}");
                 *client = None;
+                repeats.store(false, Ordering::Release);
             }
         }
     }
@@ -459,13 +497,14 @@ impl LocalScreenSource {
     }
 
     fn begin_control_session(&self, pinned: PinnedSession, wayland_display: String, lock: ControlLock, timeout: Duration, attempt: Option<u64>) -> Result<(), String> {
-        let (input_tx, input_join) = spawn_bound_input_worker(self.id.name.clone(), pinned, timeout).map_err(|e| format!("couldn’t start screen input: {e}"))?;
+        let repeats = Arc::new(AtomicBool::new(false));
+        let (input_tx, input_join) = spawn_bound_input_worker(self.id.name.clone(), pinned, repeats.clone(), timeout).map_err(|e| format!("couldn’t start screen input: {e}"))?;
         let mut slot = self.control.lock().unwrap_or_else(|e| e.into_inner());
         if !slot.can_install(attempt) {
             return Err("Take Control was canceled.".into());
         }
         slot.acquiring = None;
-        slot.active = Some(ControlSession { attempt, lock: Some(lock), wayland_display, input_tx, _input_join: input_join });
+        slot.active = Some(ControlSession { attempt, lock: Some(lock), wayland_display, input_tx, repeats, _input_join: input_join });
         self.info.lock().unwrap_or_else(|e| e.into_inner()).controlled = true;
         Ok(())
     }
@@ -1328,6 +1367,12 @@ impl ScreenSource for LocalScreenSource {
         }
     }
 
+    /// Whether the input connection of the control going on took
+    /// `Request::OwnRepeats` (false before the first key makes it).
+    fn forwards_repeats(&self) -> bool {
+        self.control.lock().unwrap_or_else(|e| e.into_inner()).active.as_ref().is_some_and(|session| session.repeats.load(Ordering::Acquire))
+    }
+
     fn join_clipboard(&self) -> Option<Box<dyn Send>> {
         let display = self.control.lock().unwrap_or_else(|e| e.into_inner()).active.as_ref().map(|s| s.wayland_display.clone())?;
         Some(Box::new(clip::join_display(display)))
@@ -1856,7 +1901,7 @@ mod tests {
         }
         let listener = UnixListener::bind("text.sock").unwrap();
         let pinned = PinnedSession::pin(std::process::id() as i32, "text.sock".into());
-        let (input, worker) = spawn_bound_input_worker("text".into(), pinned, LONG_ENOUGH).unwrap();
+        let (input, worker) = spawn_bound_input_worker("text".into(), pinned, Arc::default(), LONG_ENOUGH).unwrap();
         let events = |key| vec![SyntheticEvent::Key { key, pressed: true }, SyntheticEvent::Key { key, pressed: false }];
         for sent in [LocalInputCmd::Events(events(30)), LocalInputCmd::Text("ü".into()), LocalInputCmd::Events(events(48))] {
             input.send(sent).unwrap();
@@ -1868,8 +1913,56 @@ mod tests {
             said.push(serde_json::from_str::<Request>(&line.unwrap()).unwrap());
             writeln!(&peer, "{{\"type\":\"ok\"}}").unwrap();
         }
-        assert_eq!(said, [Request::OwnInput, Request::Synthetic { events: events(30) }, Request::InsertText { text: "ü".into() }, Request::Synthetic { events: events(48) }]);
+        assert_eq!(said, [Request::OwnInput, Request::OwnRepeats, Request::Synthetic { events: events(30) }, Request::InsertText { text: "ü".into() }, Request::Synthetic { events: events(48) }]);
         worker.join().unwrap();
+    }
+
+    /// The input connection asks, once its input is its own, that the keys
+    /// it presses repeat only when it says so (`OwnRepeats`), and only a
+    /// screen that took that is sent the person's repeats. (Faults: the pane
+    /// wasn't told that the screen took it, so its held keys repeated by the
+    /// screen's timer still; and a screen from before the request, which
+    /// refuses a request with a repeat in it whole, lost the release sent
+    /// beside the repeat, and the key went on repeating there.)
+    #[test]
+    fn a_screen_is_sent_the_persons_repeats_only_where_it_takes_them() {
+        let folder = crate::test_dir::with_limit("olo-local-repeats-", 107 - "/older.sock".len());
+        for takes in [false, true] {
+            let dir = folder.path().to_owned();
+            crate::test_wait::guarded(move || {
+                let name = if takes { "takes" } else { "older" };
+                let sock_path = dir.join(format!("{name}.sock"));
+                let listener = UnixListener::bind(&sock_path).unwrap();
+                let src = LocalScreenSource::from_stopped(name, None, false, None);
+                let lock = screens::try_acquire_control_in(&dir.join("rt"), name).unwrap();
+                let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
+                src.begin_control_session(pinned, "wayland-test".into(), lock, LONG_ENOUGH, None).unwrap();
+                let key = |pressed| SyntheticEvent::Key { key: 30, pressed };
+                src.send_input(vec![key(true)]);
+                let (peer, _) = listener.accept().unwrap();
+                let mut peer = BufReader::new(peer);
+                let mut answer = |reply: &str| {
+                    let mut line = String::new();
+                    peer.read_line(&mut line).unwrap();
+                    writeln!(peer.get_mut(), "{reply}").unwrap();
+                    serde_json::from_str::<Request>(&line).unwrap()
+                };
+                let (ok, older) = (r#"{"type":"ok"}"#, r#"{"type":"error","message":"bad request: unknown variant `own_repeats`"}"#);
+                assert_eq!(answer(ok), Request::OwnInput);
+                assert_eq!(answer(if takes { ok } else { older }), Request::OwnRepeats);
+                assert_eq!(answer(ok), Request::Synthetic { events: vec![key(true)] });
+                assert_eq!(src.forwards_repeats(), takes, "the pane would forward the person's repeats");
+                // (In one request, as the worker sends what waited behind a
+                // reply.)
+                let repeat = SyntheticEvent::Repeat { key: 30 };
+                src.send_input(vec![repeat.clone(), key(false)]);
+                let sent = if takes { vec![repeat, key(false)] } else { vec![key(false)] };
+                assert_eq!(answer(ok), Request::Synthetic { events: sent });
+                src.release_control(Vec::new()).unwrap();
+                assert_eq!(answer(ok), Request::ReleaseInput);
+                src.finish_control_session_with_timeout(Vec::new(), true, LONG_ENOUGH).unwrap();
+            });
+        }
     }
 
     #[test]
@@ -2954,9 +3047,15 @@ mod tests {
             let mut writer = stream.try_clone().unwrap();
             let mut reader = BufReader::new(stream);
             let mut line = String::new();
-            // (A new input connection first says its input is its own: `Request::OwnInput`.)
+            // (A new input connection first says its input is its own: `Request::OwnInput`,
+            // then that its keys repeat when it says so: `Request::OwnRepeats`.)
             let n = reader.read_line(&mut line).unwrap();
             assert!(n > 0 && line.contains("\"own_input\""), "got: {line}");
+            writeln!(writer, "{{\"type\":\"ok\"}}").unwrap();
+            writer.flush().unwrap();
+            line.clear();
+            reader.read_line(&mut line).unwrap();
+            assert!(line.contains("\"own_repeats\""), "got: {line}");
             writeln!(writer, "{{\"type\":\"ok\"}}").unwrap();
             writer.flush().unwrap();
             line.clear();
@@ -3008,7 +3107,7 @@ mod tests {
             let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
             let mut client = None;
             let key = SyntheticEvent::Key { key: 30, pressed: true };
-            assert!(!send_input_batch_to(&mut client, &pinned, "qa", vec![key], Duration::from_millis(80)));
+            assert!(!send_input_batch_to(&mut client, &AtomicBool::new(false), &pinned, "qa", vec![key], Duration::from_millis(80)));
             assert!(client.is_none(), "the stalled connection must be discarded");
         });
     }
@@ -3075,14 +3174,16 @@ mod tests {
                 writeln!(writer, "{{\"type\":\"error\",\"message\":\"refused\"}}").unwrap();
                 writer.flush().unwrap();
             }
-            // Connection 2: `own_input` granted, the click read and the
-            // connection dropped with no answer.
+            // Connection 2: `own_input` and `own_repeats` granted, the click
+            // read and the connection dropped with no answer.
             let (stream2, _) = listener.accept().unwrap();
             let mut writer2 = stream2.try_clone().unwrap();
             let mut reader2 = BufReader::new(stream2);
-            assert!(line_of(&mut reader2).is_some_and(|l| l.contains("\"own_input\"")));
-            writeln!(writer2, "{{\"type\":\"ok\"}}").unwrap();
-            writer2.flush().unwrap();
+            for asked in ["\"own_input\"", "\"own_repeats\""] {
+                assert!(line_of(&mut reader2).is_some_and(|l| l.contains(asked)));
+                writeln!(writer2, "{{\"type\":\"ok\"}}").unwrap();
+                writer2.flush().unwrap();
+            }
             if line_of(&mut reader2).is_some_and(|l| l.contains("\"synthetic\"")) {
                 seen_w.fetch_add(1, Ordering::Relaxed);
             }
@@ -3090,11 +3191,11 @@ mod tests {
         });
 
         let pinned = PinnedSession::pin(std::process::id() as i32, sock_path);
-        let mut client = None;
-        assert!(!send_input_batch_to(&mut client, &pinned, "qa", vec![SyntheticEvent::Button { button: screens::LEFT, pressed: true }], Duration::from_millis(200)));
+        let (mut client, repeats) = (None, AtomicBool::new(false));
+        assert!(!send_input_batch_to(&mut client, &repeats, &pinned, "qa", vec![SyntheticEvent::Button { button: screens::LEFT, pressed: true }], Duration::from_millis(200)));
         // Drop client so next batch opens Connection 2.
         client = None;
-        assert!(!send_input_batch_to(&mut client, &pinned, "qa", vec![SyntheticEvent::Button { button: screens::LEFT, pressed: true }], Duration::from_millis(200)));
+        assert!(!send_input_batch_to(&mut client, &repeats, &pinned, "qa", vec![SyntheticEvent::Button { button: screens::LEFT, pressed: true }], Duration::from_millis(200)));
         server.join().unwrap();
         assert_eq!(seen.load(Ordering::Relaxed), 2, "each click reaches its compositor once (one from before `own_input` too), and neither a refusal nor a lost reply is tried again");
     }
@@ -3118,7 +3219,7 @@ mod tests {
             src.release_control(key(false)).unwrap();
             let (peer, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(peer);
-            for expected in [Request::OwnInput, Request::Synthetic { events: key(true) }] {
+            for expected in [Request::OwnInput, Request::OwnRepeats, Request::Synthetic { events: key(true) }] {
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
                 assert_eq!(serde_json::from_str::<Request>(&line).unwrap(), expected);
@@ -3286,6 +3387,10 @@ mod tests {
         assert_eq!(request, Request::OwnInput);
         writeln!(peer.get_mut(), "{{\"type\":\"ok\"}}").unwrap();
         let mut line = String::new();
+        peer.read_line(&mut line).unwrap();
+        assert_eq!(serde_json::from_str::<Request>(&line).unwrap(), Request::OwnRepeats);
+        writeln!(peer.get_mut(), "{{\"type\":\"ok\"}}").unwrap();
+        line.clear();
         peer.read_line(&mut line).unwrap();
         assert_eq!(serde_json::from_str::<Request>(&line).unwrap(), Request::ReleaseInput);
 

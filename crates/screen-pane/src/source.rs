@@ -671,6 +671,17 @@ pub trait ScreenSource: Send + Sync {
     /// key of the screen's US keyboard does. Must never block the UI thread.
     fn send_text(&self, _text: String) {}
 
+    /// Whether a key the person holds repeats on the screen when their own
+    /// desktop repeats it, each repeat sent on as [`SyntheticEvent::Repeat`]:
+    /// true once the screen has taken [`olo_protocol::Request::OwnRepeats`]
+    /// for the input this source sends it. Where false, the screen repeats
+    /// held keys by its own timer and is sent no repeat (an older screen
+    /// refuses a request with one in it whole). Must not block the UI
+    /// thread.
+    fn forwards_repeats(&self) -> bool {
+        false
+    }
+
     /// Join the screen's clipboard with the person's while controlling.
     /// Returns `None` for remote hosts (never shares the person's clipboard
     /// over Rex).

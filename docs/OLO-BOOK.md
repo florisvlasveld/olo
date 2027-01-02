@@ -491,9 +491,9 @@ is one (`.child(&self.field)`).
 Elements take handlers (the `InteractiveElement` trait): `on_click`,
 `on_mouse_down(button, ..)`, `on_mouse_up`, `on_mouse_move`,
 `on_hover`, `on_scroll_wheel`, `on_key_down`, `capture_key_down`,
-`on_text_input`, `on_drop`, `on_focus_changed`, `on_bounds_changed`,
-`on_scroll`, and for a drag that goes on outside the element,
-`on_drag_move` / `on_window_mouse_up`. A handler is a
+`on_text_input`, `on_drop`, `on_focus_changed`, `on_window_activated`,
+`on_bounds_changed`, `on_scroll`, and for a drag that goes on outside
+the element, `on_drag_move` / `on_window_mouse_up`. A handler is a
 `Fn(&Event, &mut WindowCx)`; a view makes them with:
 
 ```rust
@@ -515,6 +515,16 @@ frame does this: its root hears the window's new size before its
 content says how tall it is, or says nothing. Asked anywhere but in a
 bounds listener, `f` waits until a layout next tells one, which may
 never come.
+
+`on_focus_changed` is told when the keyboard comes to the element or
+leaves it within its window, and `on_window_activated` when the window
+itself gets the keyboard or loses it (to another window, or to a menu
+of its own). The window's own view hears the second as
+`View::window_activated`; an element anywhere in the window hears it
+while the element shows. Something that holds keys down for the person
+elsewhere, as an Agent Screen's pane holds them down on its screen,
+lets go of them in both, because the person's releases go where the
+keyboard went.
 
 - `.hover(|s| ..)`, `.active(|s| ..)`, `.focus(|s| ..)` restyle an
   element under the pointer, pressed, or with the keyboard, with no

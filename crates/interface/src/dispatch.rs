@@ -1121,6 +1121,12 @@ impl WindowCx<'_> {
         }
     }
 
+    /// Tells the elements that asked (`on_window_activated`) and show that
+    /// the window got the keyboard or lost it.
+    pub(crate) fn tell_window_activated(&mut self, active: bool) {
+        self.to_window_listeners(|i| &i.window_activated, &active);
+    }
+
     /// A pane can keep its listeners between visits. Only its visible
     /// controls should hear the pointer elsewhere in the window.
     fn to_window_listeners<E>(&mut self, pick: impl Fn(&Interactivity) -> &SmallVec<[Listener<E>; 1]>, event: &E) {
