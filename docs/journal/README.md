@@ -5488,6 +5488,14 @@ Turn on Snap to Grid in the desktop menu to drop icons in the nearest free cells
 
 ![Snap to Grid and Clean Up on the desktop](2026-12-27/095752-snap-to-grid-and-clean-up-on-the-desktop.png)
 
+### Viewer: slides that turn by themselves
+
+*09:44*
+
+Options ▸ Turn Slides shows each slide for a set time, and Start Over After the Last Slide repeats the talk. The presenter view counts down to the next slide. View ▸ Present Unattended… asks how long each slide shows and on which display, then runs the slides alone, as on a sign in a hall. The document and its pictures show anew when they change. Issue #235.
+
+![Viewer: slides that turn by themselves](2026-12-27/094447-viewer-slides-that-turn-by-themselves.png)
+
 ### Reopen the same file selection in OTalk Tracker
 
 *09:16*
@@ -5528,6 +5536,14 @@ A toaster catches Sam as he splashes in a bowl. His extra life puts him back on 
 
 ![Sam lands on his paws in Sunset Run](2026-12-27/074646-sam-lands-on-his-paws-in-sunset-run.png)
 
+### Viewer: your own fonts for slides
+
+*07:43*
+
+Options ▸ Title Font and Text Font choose the fonts for slides once. Every document that names no font uses them, in a talk and in the PDF. One that names a font keeps its own. Issue #235.
+
+![Viewer: your own fonts for slides](2026-12-27/074325-viewer-your-own-fonts-for-slides.png)
+
 ### Bluetooth: where the AirPods setting is
 
 *07:37*
@@ -5543,6 +5559,22 @@ While paired AirPods are in the list, a second note under “Pause music when yo
 A program that asks to control the computer was described in English in every language, and the dialog said it could type even when it had asked for the pointer alone (left, in a German desktop). The question now names the devices the program asked for, in all 13 languages, and says how to stop it: click the sharing icon in Deskbar and choose Stop Remote Control. The dialog for choosing a screen or window names them too.
 
 ![Permission: which devices a program will control, in your language](2026-12-27/073753-permission-which-devices-a-program-will-control-.png)
+
+### Viewer: Present in a Window, for a video call
+
+*07:30*
+
+View ▸ Present in a Window shows the slides and the presenter view as ordinary windows, so a call can share the slides' window and stay in sight on the same display. Options ▸ Slides in a Window changes it during the talk. The bottom row fits a narrow window in every language: the time of day gives way first, then Reset, which is in Options too.
+
+![Viewer: Present in a Window, for a video call](2026-12-27/073037-viewer-present-in-a-window-for-a-video-call.png)
+
+### Viewer: Present says what comes after the next slide
+
+*07:18*
+
+Under the next slide are the titles after it, each a click away, and the ones that don't fit their slide are marked. Light or dark, the displays, where slides start and the talk's length are in Options, and Keys lists the keys. Text on slides is a fifth larger. Issue #235.
+
+![Viewer: Present says what comes after the next slide](2026-12-27/071822-viewer-present-says-what-comes-after-the-next-sl.png)
 
 ### Read a graph in a small Activity window
 
@@ -5583,29 +5615,6 @@ The Collector marks entries from an older save as unverified. Select a name to s
 In a short otalk window, the toolbar can move trailing commands into More. The menu keeps their full names, checkmarks and disabled states.
 
 ![Keep toolbar commands within reach](2026-12-27/040039-keep-toolbar-commands-within-reach.png)
-### Viewer: slides that turn by themselves
-
-*09:44* — Options ▸ Turn Slides shows each slide for a set time, and Start Over After the Last Slide repeats the talk. The presenter view counts down to the next slide. View ▸ Present Unattended… asks how long each slide shows and on which display, then runs the slides alone, as on a sign in a hall. The document and its pictures show anew when they change. Issue #235.
-
-![Viewer: slides that turn by themselves](2026-12-27/094447-viewer-slides-that-turn-by-themselves.png)
-
-### Viewer: your own fonts for slides
-
-*07:43* — Options ▸ Title Font and Text Font choose the fonts for slides once. Every document that names no font uses them, in a talk and in the PDF. One that names a font keeps its own. Issue #235.
-
-![Viewer: your own fonts for slides](2026-12-27/074325-viewer-your-own-fonts-for-slides.png)
-
-### Viewer: Present in a Window, for a video call
-
-*07:30* — View ▸ Present in a Window shows the slides and the presenter view as ordinary windows, so a call can share the slides' window and stay in sight on the same display. Options ▸ Slides in a Window changes it during the talk. The bottom row fits a narrow window in every language: the time of day gives way first, then Reset, which is in Options too.
-
-![Viewer: Present in a Window, for a video call](2026-12-27/073037-viewer-present-in-a-window-for-a-video-call.png)
-
-### Viewer: Present says what comes after the next slide
-
-*07:18* — Under the next slide are the titles after it, each a click away, and the ones that don't fit their slide are marked. Light or dark, the displays, where slides start and the talk's length are in Options, and Keys lists the keys. Text on slides is a fifth larger. Issue #235.
-
-![Viewer: Present says what comes after the next slide](2026-12-27/071822-viewer-present-says-what-comes-after-the-next-sl.png)
 
 ### Window text with the kit’s stroke weight and contrast
 
@@ -5657,6 +5666,18 @@ Set the number of servings beside Lemon couscous. Pantry updates the ingredient 
 
 ## 2026-12-26
 
+### Viewer: a PowerPoint deck in fonts this computer lacks
+
+*23:18* — Text in Calibri or Aptos was left out of the slides on Fedora, because the fallback was a font that isn't installed. It is drawn in Noto Sans now. Here with Present, which also reads the deck's notes.
+
+![Viewer: a PowerPoint deck in fonts this computer lacks](2026-12-26/231817-viewer-a-powerpoint-deck-in-fonts-this-computer-.png)
+
+### Viewer: Present gives a talk from a Markdown document
+
+*23:18* — View ▸ Present (⌥⌘P) makes slides of a Markdown document, a PDF or a PowerPoint deck. They fill the room's display, and the speaker's own shows the next slide, the notes, a timer and the clock. Issue #235.
+
+![Viewer: Present gives a talk from a Markdown document](2026-12-26/231816-viewer-present-gives-a-talk-from-a-markdown-docu.png)
+
 ### Mixer at 94 percent
 
 *21:05* — The shared layout aligns the channel names, sliders and readings. Each output meter reaches the red peak segments at 94 percent.
@@ -5692,17 +5713,6 @@ Set the number of servings beside Lemon couscous. Pantry updates the ingredient 
 *19:22* — A bowl restores half a heart. When Sam has all three, he can still splash with his front paws and leave the water for later.
 
 ![Sam splashes in Biscuit Bay](2026-12-26/192245-sam-splashes-in-biscuit-bay.png)
-### Viewer: a PowerPoint deck in fonts this computer lacks
-
-*23:18* — Text in Calibri or Aptos was left out of the slides on Fedora, because the fallback was a font that isn't installed. It is drawn in Noto Sans now. Here with Present, which also reads the deck's notes.
-
-![Viewer: a PowerPoint deck in fonts this computer lacks](2026-12-26/231817-viewer-a-powerpoint-deck-in-fonts-this-computer-.png)
-
-### Viewer: Present gives a talk from a Markdown document
-
-*23:18* — View ▸ Present (⌥⌘P) makes slides of a Markdown document, a PDF or a PowerPoint deck. They fill the room's display, and the speaker's own shows the next slide, the notes, a timer and the clock. Issue #235.
-
-![Viewer: Present gives a talk from a Markdown document](2026-12-26/231816-viewer-present-gives-a-talk-from-a-markdown-docu.png)
 
 ### AirPlay & Chromecast: a Chromecast in the same menus
 
@@ -6288,6 +6298,24 @@ Set the number of servings beside Lemon couscous. Pantry updates the ingredient 
 
 ![StyledEdit asks once about every unsaved document on Quit](2026-12-19/171532-stylededit-asks-once-about-every-unsaved-documen.png)
 
+### A private window in the share picker
+
+*08:22* — The share picker tags a private window's thumbnail “Private”, so nobody shares it by accident.
+
+![A private window in the share picker](2026-12-19/082202-a-private-window-in-the-share-picker.png)
+
+### Always private in App Rules
+
+*08:22* — Preferences ▸ Windows ▸ App Rules has an Always private column. Olo Passwords is on the list until the person changes it, and a change reaches open windows at once.
+
+![Always private in App Rules](2026-12-19/082201-always-private-in-app-rules.png)
+
+### Private in the tab menu
+
+*08:22* — Every window's tab menu has a checkable Private item under Rename Window…. Left: a window the person marked private. Right: Passwords, made private by the Always private list, so the item is ticked and dimmed and a note says where the rule is set.
+
+![Private in the tab menu](2026-12-19/082200-private-in-the-tab-menu.png)
+
 ### Armada: accent colours on the Helm's tiles
 
 *06:55* — A lead's tile of a coloured project has the colour's strip along its top and the chip before its name. A tile with no colour keeps the chip's room and has plain ground above it.
@@ -6323,23 +6351,6 @@ Set the number of servings beside Lemon couscous. Pantry updates the ingredient 
 *04:21* — The kit can ask once about all of an app's unsaved documents, a row for each: the folder it is saved in, or the name of the new file. Save All saves them one at a time. After 400 ms it says how far it has got, with Stop. A save that fails gives its reason on its row, and nothing is closed. StyledEdit starts asking it in a later change; these pictures are from the kit's saveall example.
 
 ![One question about several unsaved documents](2026-12-19/042102-one-question-about-several-unsaved-documents.png)
-### A private window in the share picker
-
-*08:22* — The share picker tags a private window's thumbnail “Private”, so nobody shares it by accident.
-
-![A private window in the share picker](2026-12-19/082202-a-private-window-in-the-share-picker.png)
-
-### Always private in App Rules
-
-*08:22* — Preferences ▸ Windows ▸ App Rules has an Always private column. Olo Passwords is on the list until the person changes it, and a change reaches open windows at once.
-
-![Always private in App Rules](2026-12-19/082201-always-private-in-app-rules.png)
-
-### Private in the tab menu
-
-*08:22* — Every window's tab menu has a checkable Private item under Rename Window…. Left: a window the person marked private. Right: Passwords, made private by the Always private list, so the item is ticked and dimmed and a note says where the rule is set.
-
-![Private in the tab menu](2026-12-19/082200-private-in-the-tab-menu.png)
 
 ### Quick Look and Viewer: arrows step, page keys scroll
 
