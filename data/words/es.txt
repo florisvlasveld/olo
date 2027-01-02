@@ -38921,6 +38921,9 @@ Privada
 Private Window
 Ventana privada
 
+Private window
+Ventana privada
+
 Property
 Propiedad
 

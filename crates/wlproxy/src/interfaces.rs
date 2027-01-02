@@ -35,6 +35,9 @@ pub fn globals() -> &'static [&'static Interface] {
             xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1::interface(),
             xdg::dialog::v1::client::xdg_wm_dialog_v1::XdgWmDialogV1::interface(),
             xdg::toplevel_icon::v1::client::xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1::interface(),
+            // A window's tag words: `private` keeps it out of what is
+            // recorded of the person's work (`WindowInfo::private`).
+            xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1::interface(),
             xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1::interface(),
             // GTK asks for server-side decorations this way, not xdg-decoration.
             wayland_protocols_misc::server_decoration::client::org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager::interface(),

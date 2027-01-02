@@ -437,6 +437,10 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_title(&mut self, title: &str);
     /// A server-drawn border while this toplevel is active.
     fn set_active_border(&self, _color: Option<[u8; 3]>) {}
+    /// Olo: the window's xdg-toplevel-tag words, all of them, in place of
+    /// those it had (`WindowParams::toplevel_tag` at first). Nothing for a
+    /// surface that isn't a toplevel, or where the compositor has no tags.
+    fn set_toplevel_tag(&self, _tag: &str) {}
     /// Olo: keeps the screen from dimming, locking or sleeping while the
     /// window shows (a playing video), until called with `false`.
     fn set_keep_awake(&self, _on: bool) {}

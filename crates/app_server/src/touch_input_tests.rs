@@ -37,6 +37,7 @@ use wayland_protocols::xdg::decoration::zv1::client::{
 use wayland_protocols::xdg::dialog::v1::client::{xdg_dialog_v1::XdgDialogV1, xdg_wm_dialog_v1::XdgWmDialogV1};
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols::xdg::toplevel_icon::v1::client::{xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1, xdg_toplevel_icon_v1::XdgToplevelIconV1};
+use wayland_protocols::xdg::toplevel_tag::v1::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1::ZxdgOutputManagerV1, zxdg_output_v1};
 use wayland_protocols_misc::server_decoration::client::{org_kde_kwin_server_decoration::OrgKdeKwinServerDecoration, org_kde_kwin_server_decoration_manager::OrgKdeKwinServerDecorationManager};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1, zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1};
@@ -149,6 +150,7 @@ struct Client {
     subcompositor: Option<wayland_client::protocol::wl_subcompositor::WlSubcompositor>,
     shm: Option<wl_shm::WlShm>,
     icons: Option<XdgToplevelIconManagerV1>,
+    tags: Option<XdgToplevelTagManagerV1>,
     shell: Option<xdg_wm_base::XdgWmBase>,
     dialogs: Option<XdgWmDialogV1>,
     layers: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
@@ -253,6 +255,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "wl_compositor" => c.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                 "xdg_toplevel_icon_manager_v1" => c.icons = Some(registry.bind(name, 1, qh, ())),
                 "wl_subcompositor" => c.subcompositor = Some(registry.bind(name, 1, qh, ())),
+                "xdg_toplevel_tag_manager_v1" => c.tags = Some(registry.bind(name, 1, qh, ())),
                 "wl_shm" => c.shm = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_base" => c.shell = Some(registry.bind(name, 1, qh, ())),
                 "xdg_wm_dialog_v1" => c.dialogs = Some(registry.bind(name, 1, qh, ())),
@@ -552,6 +555,7 @@ impl Dispatch<ExtSessionLockSurfaceV1, ()> for Client {
 delegate_noop!(Client: ignore wl_shm::WlShm);
 delegate_noop!(Client: ignore XdgToplevelIconManagerV1);
 delegate_noop!(Client: ignore XdgToplevelIconV1);
+delegate_noop!(Client: ignore XdgToplevelTagManagerV1);
 delegate_noop!(Client: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Client: ignore ZxdgDecorationManagerV1);
 delegate_noop!(Client: ignore wl_data_device_manager::WlDataDeviceManager);
@@ -3849,3 +3853,6 @@ fn a_tile_whose_app_destroys_its_decoration_object_fills_its_tile_unframed() {
         }
     });
 }
+
+#[path = "private_tests.rs"]
+mod private_tests;

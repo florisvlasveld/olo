@@ -2598,6 +2598,29 @@ impl<B: Backend + 'static> AnvilState<B> {
         self.collect_window_infos(&mut [])
     }
 
+    /// Window `w` is private (`WindowInfo::private`): its app put the word
+    /// `private` in its xdg-toplevel-tag, or a window it was opened from
+    /// (its xdg parent: a dialog's window, that window's) is private.
+    pub(crate) fn is_private(&self, w: &WindowElement) -> bool {
+        use smithay::wayland::{compositor, shell::xdg::XdgToplevelSurfaceData, xdg_toplevel_tag::XdgToplevelTagSurfaceData};
+        let mut surface = w.wl_surface().map(|s| s.into_owned());
+        // (A few parents deep at most: a client that makes its windows
+        // each other's parents gets no answer from a loop.)
+        for _ in 0..8 {
+            let Some(s) = surface else { return false };
+            let (private, parent) = compositor::with_states(&s, |states| {
+                let tag = states.data_map.get::<XdgToplevelTagSurfaceData>().and_then(|d| d.tag());
+                let parent = states.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|role| role.parent.clone()));
+                (tag.is_some_and(|t| t.split_whitespace().any(|word| word == olo_protocol::PRIVATE_TAG)), parent)
+            });
+            if private {
+                return true;
+            }
+            surface = parent;
+        }
+        false
+    }
+
     fn collect_window_infos(&self, maps: &mut [pager::Map]) -> Vec<WindowInfo> {
         // A menu takes the keyboard while its window stays active. A
         // layer's menu has no window to mark in this list.
@@ -2653,6 +2676,7 @@ impl<B: Backend + 'static> AnvilState<B> {
                         crate::shell::tiling::Axis::Horizontal => olo_protocol::ZoomAxis::Horizontal,
                     }),
                     kept,
+                    private: self.is_private(&w),
                     group: place.map(|(g, _)| g),
                     groupable: self.groupable(&w),
                     tiled: Self::tile_state(&w).0.is_some(),

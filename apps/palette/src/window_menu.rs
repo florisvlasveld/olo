@@ -132,6 +132,9 @@ pub struct Facts {
     /// Whether its program may capture the keyboard, if it has asked to
     /// since it started (Keyboard Capture).
     pub capture: Option<bool>,
+    /// The window is private (`WindowInfo::private`): shown on AirPlay,
+    /// it is named “Private window” in place of its title.
+    pub private: bool,
 }
 
 /// Whose window it is, and the app's own Close and Quit if it's on the
@@ -303,6 +306,7 @@ pub fn learn(ask: Ask, proxy: Proxy) {
             tabs,
             ask,
             title: w.title,
+            private: w.private,
             draft: rename::Draft { name: w.name.unwrap_or_default(), emoji: w.emoji },
             workspace: w.workspace,
             workspaces,
@@ -939,8 +943,10 @@ pub struct Layer {
     connection: Option<Client>,
     draft: rename::Draft,
     window: u64,
-    /// The window's title, naming it where it's shown (Deskbar's tray).
+    /// The window's title, naming it where it's shown (Deskbar's tray),
+    /// unless it is private.
     title: String,
+    private: bool,
     app: Owner,
     path: Option<PathBuf>,
     at: Point<Pixels>,
@@ -966,7 +972,7 @@ impl View for Layer {
                     return cx.close_window();
                 }
                 let Some(menu) = self.menu.take() else { return };
-                let (target, app, path, title) = (self.window, self.app.clone(), self.path.clone(), self.title.clone());
+                let (target, app, path, title, private) = (self.window, self.app.clone(), self.path.clone(), self.title.clone(), self.private);
                 let draft = self.draft.clone();
                 let gone = cx.messenger();
                 let connection = std::cell::RefCell::new(self.connection.take());
@@ -999,7 +1005,8 @@ impl View for Layer {
                             }
                         }
                         (_, Some(Some(receiver))) => {
-                            if let Err(e) = olo_protocol::airplay::show_on(receiver, &olo_protocol::airplay::Shown::Window { id: target, title: title.clone() }) {
+                            let shown = olo_protocol::airplay::Shown::window(target, &title, private, olo_kit::words::tr("Private window"));
+                            if let Err(e) = olo_protocol::airplay::show_on(receiver, &shown) {
                                 tracing::warn!("couldn't show the window on the receiver: {e}");
                             }
                         }
@@ -1062,6 +1069,7 @@ pub fn open(Learned { mut facts, connection }: Learned) -> WindowHandle<Layer> {
             draft: facts.draft.clone(),
             window: facts.ask.window,
             title: facts.title.clone(),
+            private: facts.private,
             app: facts.app.clone(),
             path: facts.path.clone(),
             at: point(px(facts.ask.at.0), px(facts.ask.at.1)),
@@ -1280,6 +1288,7 @@ mod tests {
             }]),
             airplay: vec![olo_protocol::airplay::Paired { device_id: "AA:BB:CC:DD:EE:FF".into(), name: "Front Room".into(), ..Default::default() }],
             capture: Some(true),
+            private: false,
         }
     }
 

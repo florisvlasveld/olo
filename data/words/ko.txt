@@ -38509,6 +38509,9 @@ Private
 Private Window
 비공개 창
 
+Private window
+비공개 창
+
 Property
 속성
 

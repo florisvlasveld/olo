@@ -38921,6 +38921,9 @@ Privado
 Private Window
 Janela privada
 
+Private window
+Janela privada
+
 Property
 Propriedade
 

@@ -228,6 +228,11 @@ pub(crate) struct Commit {
     /// (`WindowCx::mark_sight`): their `mark` goes out right before the
     /// first frame drawn from this commit or a later one is committed.
     pub(crate) marks: Vec<u64>,
+    /// The window's xdg-toplevel-tag words, set since the commit before
+    /// to go out right after the first frame drawn from this commit or
+    /// a later one is committed (`WindowCx::set_toplevel_tag_after_frame`):
+    /// a word taken away once what it was for is off the screen.
+    pub(crate) tag: Option<String>,
 }
 
 /// What the display thread tells a window's looper.
@@ -442,6 +447,9 @@ struct Showing {
     /// Sight watches marked in commits not drawn yet: told right before
     /// the next frame drawn is committed.
     marks: Vec<u64>,
+    /// Tag words from a commit not drawn yet: told right after the next
+    /// frame drawn is committed (`Commit::tag`).
+    tag: Option<String>,
 }
 
 impl Showing {
@@ -465,8 +473,9 @@ impl Showing {
         }
         // Wayland applies a subsurface change on the parent's next commit.
         // Replacing a page in the same place or hiding the last picture can
-        // leave the parent unchanged. A sight mark also needs a commit.
-        if !self.dirty && (placement_changed || !commit.marks.is_empty()) {
+        // leave the parent unchanged. A sight mark also needs a commit, and
+        // so do tag words waiting for a frame.
+        if !self.dirty && (placement_changed || !commit.marks.is_empty() || commit.tag.is_some()) {
             self.dirty = true;
             self.damage.push(Bounds { origin: point(ScaledPixels(0.0), ScaledPixels(0.0)), size: size(ScaledPixels(1.0), ScaledPixels(1.0)) });
         }
@@ -1164,10 +1173,14 @@ impl Stage {
                 self.with_window(|window| window.place_externals(&commit.externals));
             }
             // A commit replaced before its frame passes its sight marks on.
+            // Tag words wait the same way, newer words over older.
             for watch in &commit.marks {
                 if !showing.marks.contains(watch) {
                     showing.marks.push(*watch);
                 }
+            }
+            if let Some(tag) = commit.tag.take() {
+                showing.tag = Some(tag);
             }
             if commit.size == showing.size && commit.scale == showing.scale {
                 showing.resized_at = None;
@@ -1188,6 +1201,15 @@ impl Stage {
             self.pace.holding.store(false, Ordering::SeqCst);
         }
         self.wake(fresh_damage);
+    }
+
+    /// The window's xdg-toplevel-tag words are `tag` from now on, told at
+    /// once: before the frame drawn from anything committed after this
+    /// (`WindowCx::set_toplevel_tag_now`). Words still waiting for a frame
+    /// (`Commit::tag`) are older, and go unsaid.
+    pub(crate) fn set_toplevel_tag_now(&self, tag: &str) {
+        self.showing.borrow_mut().tag = None;
+        self.with_window(|window| window.set_toplevel_tag(tag));
     }
 
     /// Asks whether the window has been seen since sight watch `watch`
@@ -1403,7 +1425,13 @@ impl Stage {
                     for watch in showing.marks.drain(..) {
                         window.mark_sight(watch);
                     }
-                    window.draw(scene).then_some((part, begun, assembled))
+                    let drawn = window.draw(scene);
+                    // The tag words waiting for a frame: told now, as what
+                    // they were set after is on screen.
+                    if drawn && let Some(tag) = showing.tag.take() {
+                        window.set_toplevel_tag(&tag);
+                    }
+                    drawn.then_some((part, begun, assembled))
                 },
                 || window.missed_frame(),
             ) else {
@@ -1774,6 +1802,7 @@ pub(crate) mod tests {
             noted: Vec::new(),
             answered: 0,
             marks: Vec::new(),
+            tag: None,
         }
     }
 
