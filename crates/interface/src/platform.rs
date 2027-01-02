@@ -520,6 +520,11 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         frame.reject();
     }
     fn toggle_fullscreen(&self);
+    /// Olo: full screen on the display of this name, from wherever the
+    /// window is; for None, or a display that isn't there, on the one the
+    /// compositor chooses.
+    fn fill_display(&self, _name: Option<&str>) {}
+    fn leave_full_screen(&self) {}
     fn is_fullscreen(&self) -> bool;
     /// The callback draws a frame if anything changed, and says if it did.
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions) -> bool>);
@@ -1332,6 +1337,8 @@ pub(crate) struct WindowParams {
 
     /// Olo: it opens full screen (`WindowSpec::fullscreen`).
     pub fullscreen: bool,
+    /// Olo: on this display (`WindowSpec::fullscreen_on`).
+    pub fullscreen_on: Option<String>,
 
     /// Olo: another program's window it belongs to (`WindowOptions::foreign_parent`).
     pub foreign_parent: Option<String>,

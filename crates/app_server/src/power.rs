@@ -1030,6 +1030,9 @@ impl<B: Backend> AnvilState<B> {
 
     /// The sensor said where the person looks: the built-in display dimmed
     /// once they've looked away for [`DIM_AFTER`], back as they look again.
+    /// Not while they give a talk from it (Viewer's Present): a speaker
+    /// looks at the room, and at notes that must stay readable. (Walking
+    /// away still locks the screen: `update_away_lock`.)
     fn attention_changed(&mut self, now: olo_system::presence::Presence) {
         let on = self.settings.power.dim_when_looking_away;
         if !(on && now.present && now.attentive == Some(false)) {
@@ -1045,12 +1048,24 @@ impl<B: Backend> AnvilState<B> {
         }
         self.power.looked_away_since = Some(Instant::now());
         let _ = self.handle.insert_source(calloop::timer::Timer::from_duration(DIM_AFTER), move |_, _, state| {
-            let p = &state.power;
-            if p.looked_away_since.is_some_and(|t| t.elapsed() >= DIM_AFTER) && state.settings.power.dim_when_looking_away && !p.display_asleep && !p.dimmed {
-                state.dim();
-            }
+            state.still_looking_away();
             calloop::timer::TimeoutAction::Drop
         });
+    }
+
+    /// [`DIM_AFTER`] has passed since they looked away: dims the display
+    /// if they still do.
+    fn still_looking_away(&mut self) {
+        let p = &self.power;
+        if p.looked_away_since.is_some_and(|t| t.elapsed() >= DIM_AFTER) && self.settings.power.dim_when_looking_away && !p.display_asleep && !p.dimmed && !self.presenting() {
+            self.dim();
+        }
+    }
+
+    /// Whether a talk is given on this desktop. Asked as the display is
+    /// about to dim, never otherwise.
+    fn presenting(&self) -> bool {
+        self.socket_name.as_deref().is_some_and(|display| olo_protocol::presenting::on(display).is_some())
     }
 
     fn dim(&mut self) {
@@ -2392,6 +2407,33 @@ mod tests {
             }
             assert_eq!(crate::render::mirror_source(first).as_ref(), Some(second));
             assert_eq!((first.current_mode(), second.current_mode()), (Some(fast), Some(slow)));
+        });
+    }
+
+    #[cfg(feature = "udev")]
+    /// A speaker looks at the room: the built-in display, with their notes
+    /// on it, stays bright through a talk, and dims as ever without one.
+    #[test]
+    fn a_speaker_who_looks_at_the_room_keeps_their_notes_lit() {
+        use crate::test_panels::{Rig, isolated};
+        isolated("power::tests::a_speaker_who_looks_at_the_room_keeps_their_notes_lit", || {
+            let mut rig = Rig::start();
+            let display = olo_protocol::recording::this_display();
+            rig.state.socket_name = Some(display);
+            rig.state.settings.power.dim_when_looking_away = true;
+            let away = olo_system::presence::Presence { present: true, attentive: Some(false) };
+            let looks_away = |rig: &mut Rig| {
+                rig.state.presence_changed(olo_system::presence::Presence { attentive: Some(true), ..away });
+                rig.state.presence_changed(away);
+                let since = rig.state.power.looked_away_since.as_mut().expect("they look away");
+                *since = since.checked_sub(DIM_AFTER).expect("a clock older than the wait");
+                rig.state.still_looking_away();
+                rig.state.power.dimmed
+            };
+            olo_protocol::presenting::begin("Talk.md").expect("say a talk is under way");
+            assert!(!looks_away(&mut rig), "dimmed in the middle of a talk");
+            olo_protocol::presenting::end();
+            assert!(looks_away(&mut rig), "not dimmed with no talk");
         });
     }
 

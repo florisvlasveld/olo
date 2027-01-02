@@ -1143,6 +1143,9 @@ Naar Mac OS 9: zwarte contouren en lila grijstinten.
 After Mac OS X’s Aqua: shinier and bluer, with soft outlines.
 Naar Aqua van Mac OS X: meer glans en blauw, met zachte contouren.
 
+After That
+Daarna
+
 After a minute
 Na een minuut
 
@@ -2332,6 +2335,9 @@ Als root, met sudo
 As set now
 Zoals nu ingesteld
 
+As the File Says
+Zoals in het bestand
+
 As the Mode
 Volgens de modus
 
@@ -2792,6 +2798,9 @@ Terug naar gesprekken
 Back to Its Own Size
 Terug naar eigen grootte
 
+Back to Slides
+Terug naar dia’s
+
 Back to its own size
 Terug naar eigen grootte
 
@@ -3092,6 +3101,12 @@ Grotere tekst
 Black
 Zwart
 
+Black Screen
+Zwart scherm
+
+Black screen, white screen
+Zwart scherm, wit scherm
+
 Blocked
 Geblokkeerd
 
@@ -3277,6 +3292,9 @@ Door
 
 By App
 Op app
+
+By Hand
+Handmatig
 
 By a parent leaving
 Per gestopt ouderproces
@@ -5422,6 +5440,9 @@ Bijsnijden…
 Crypto Wallet
 Cryptowallet
 
+Current Slide
+Huidige dia
+
 Current hardware state
 Huidige hardwarestatus
 
@@ -5523,6 +5544,9 @@ Deens
 
 Dark
 Donker
+
+Dark Slides
+Donkere dia’s
 
 Dart
 Dart
@@ -6286,6 +6310,9 @@ Schermpaneel
 Display {}: {}. Click to go to another display.
 Scherm {}: {}. Klik om naar een ander scherm te gaan.
 
+Display:
+Scherm:
+
 Displays
 Schermen
 
@@ -6337,6 +6364,9 @@ Staat dit nummer op ‘{}’?
 
 Does “{}” show {}?
 Toont ‘{}’ {}?
+
+Doesn’t fit
+Past niet
 
 Doing
 Bezig
@@ -7017,6 +7047,9 @@ Einde van delen uit de kluis
 End elevation for {} before elevating another run.
 Beëindig de verhoging voor {} voordat je een andere run verhoogt.
 
+End the talk
+De presentatie beëindigen
+
 Ended
 Beëindigd
 
@@ -7350,6 +7383,12 @@ Every {n} years
 one: Elke {n} jaar
 other: Elke {n} jaar
 
+Every {} min
+Elke {} min
+
+Every {} s
+Elke {} s
+
 Everyone
 Iedereen
 
@@ -7433,6 +7472,12 @@ PDF met samengevoegde lagen exporteren
 
 Export Flattened PDF…
 PDF met samengevoegde lagen exporteren…
+
+Export Slides and Notes as PDF
+Dia’s en notities exporteren als pdf
+
+Export Slides as PDF
+Dia’s exporteren als pdf
 
 Export Video
 Video exporteren
@@ -7869,8 +7914,14 @@ Firmwarecurve · {}
 First Page
 Eerste pagina
 
+First Slide
+Eerste dia
+
 First folder
 Eerste map
+
+First slide, last slide
+Eerste dia, laatste dia
 
 First, as the main window
 Als eerste, als hoofdvenster
@@ -8063,6 +8114,9 @@ Een dag
 
 For ever
 Onbeperkt
+
+For every document that names no font
+Voor elk document dat geen lettertype noemt
 
 For finding out why
 Om de oorzaak te achterhalen
@@ -8483,6 +8537,15 @@ Naar bestand of map gaan…
 
 Go to Folder…
 Ga naar map…
+
+Go to Slide
+Ga naar dia
+
+Go to slide 12
+Naar dia 12 gaan
+
+Go to {}
+Ga naar {}
 
 Go to:
 Ga naar:
@@ -9021,11 +9084,17 @@ Het menu heeft u nodig: trage reactie
 Keep Mine
 Mijne behouden
 
+Keep Mirroring
+Blijven spiegelen
+
 Keep less scrollback on this computer?
 Minder terugrolbuffer bewaren op deze computer?
 
 Keep less scrollback on {}?
 Minder terugrolbuffer bewaren op {}?
+
+Keep on One Slide
+Houd op één dia
 
 Keep {n} Lines
 one: {n} regel bewaren
@@ -9051,6 +9120,12 @@ Toetsenbord vrijgegeven
 
 Keys that type are kept for typing. Add {}, {} or {}.
 Toetsen die tekens typen zijn gereserveerd voor typen. Voeg {}, {} of {} toe.
+
+Larger Notes
+Grotere notities
+
+Last Slide
+Laatste dia
 
 Leftovers
 Restanten
@@ -10409,6 +10484,9 @@ Een app het toetsenbord laten overnemen?
 Let “{}” capture the keyboard?
 ‘{}’ het toetsenbord laten overnemen?
 
+Light Slides
+Lichte dia’s
+
 Looking… ({})
 Zoeken… ({})
 
@@ -10445,6 +10523,9 @@ Voorvertoning spiegelen
 Moving the Vault
 Kluis wordt verplaatst
 
+New Slide At
+Nieuwe dia bij
+
 New items are shared with this project’s agents.
 Nieuwe items worden gedeeld met de projectagenten.
 
@@ -10459,6 +10540,15 @@ Volgend nieuw antwoord
 
 Next Pin That Asks
 Volgende pin die iets vraagt
+
+Next Slide
+Volgende dia
+
+Next slide
+Volgende dia
+
+Next, slide {}
+Volgende, dia {}
 
 No Camera
 Geen camera
@@ -10571,6 +10661,9 @@ De cameradienst van Olo draait (olo-camera.service). Alleen een druk op de toets
 Olo’s fan curve
 Olo’s ventilatorcurve
 
+Only the slides show. Press Escape to end the talk.
+Alleen de dia’s zijn te zien. Druk op Escape om de presentatie te beëindigen.
+
 Open Page
 Pagina openen
 
@@ -10588,6 +10681,30 @@ Wordt in uw browser geopend
 
 Photo
 Foto
+
+Present
+Presenteren
+
+Present Unattended
+Onbemand presenteren
+
+Present Unattended…
+Onbemand presenteren…
+
+Present from Current Slide
+Presenteren vanaf huidige dia
+
+Present in a Window
+Presenteren in een venster
+
+Presenter View: {}
+Presentatorweergave: {}
+
+Previous Slide
+Vorige dia
+
+Previous slide
+Vorige dia
 
 Private Key
 Privésleutel
@@ -10649,6 +10766,12 @@ Antwoord aan {}: {}
 Reported Conversation · {}
 Gemeld gesprek · {}
 
+Reset Timer
+Timer op nul
+
+Reset the timer
+De timer op nul zetten
+
 Resolve
 Afhandelen
 
@@ -10694,8 +10817,14 @@ Rechter ⌥ Option
 Rotate automatically in tablet mode
 Automatisch draaien in tabletmodus
 
+Same as Text
+Zelfde als tekst
+
 Saving which Chrome to start…
 Chrome-keuze opslaan…
+
+Scroll the notes
+Door de notities scrollen
 
 Scrollback on This Host
 Terugrolbuffer op deze host
@@ -10774,6 +10903,15 @@ Sluiten:
 Show in {}
 In {} tonen
 
+Show Slides On
+Toon dia’s op
+
+Show Slides There
+Toon dia’s daar
+
+Show or hide these keys
+Deze toetsen tonen of verbergen
+
 Show the pin
 Pin tonen
 
@@ -10785,14 +10923,62 @@ Show {n} More Lines
 one: Nog {n} regel tonen
 other: Nog {n} regels tonen
 
+Slide {} doesn’t fit
+Dia {} past niet
+
+Slide {} of {}
+Dia {} van {}
+
+Slides and Notes as PDF…
+Dia’s en notities als pdf…
+
+Slides as PDF…
+Dia’s als pdf…
+
+Slides in a Window
+Dia’s in een venster
+
+Slides: {}
+Dia’s: {}
+
+Smaller Notes
+Kleinere notities
+
+Start Over After the Last Slide
+Opnieuw beginnen na de laatste dia
+
 Start Recording
 Opname starten
+
+Start a Slide at Each “{}”
+Begin een dia bij elke ‘{}’
+
+Start over after the last slide
+Opnieuw beginnen na de laatste dia
+
+Stop Presenting
+Stop met presenteren
+
+Swap Displays
+Verwissel schermen
+
+Swap Slides and Presenter View
+Verwissel dia’s en presentatorweergave
+
+Swap the slides and the presenter view
+De dia’s en de presentatorweergave verwisselen
 
 Take Photo
 Foto maken
 
+Talk Length
+Duur van de presentatie
+
 Tapped alone:
 Alleen aangetikt:
+
+Text Font
+Tekstlettertype
 
 That camera isn’t connected.
 Die camera is niet aangesloten.
@@ -10817,6 +11003,9 @@ De agent is er niet meer.
 
 The camera stopped as the video started.
 De camera stopte toen de video begon.
+
+The font “{}” isn’t installed.
+Het lettertype ‘{}’ is niet geïnstalleerd.
 
 The host answered something else.
 De host antwoordde iets anders.
@@ -10884,6 +11073,9 @@ De video kon niet worden gestart: {}
 The workspace pager appears when Deskbar is in a corner.
 Het werkbladoverzicht verschijnt als Deskbar in een hoek staat.
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+De ‘{}’-delen van ‘{}’ staan allemaal op één dia, omdat alleen ‘{}’ een nieuwe dia begint.
+
 There isn’t enough USB bandwidth for {}.
 Er is niet genoeg USB-bandbreedte voor {}.
 
@@ -10893,14 +11085,44 @@ Deze toetsen kunt u niet wijzigen. Ze openen Olo Rescue, wat uw instellingen ook
 These still work, so you can always get the keyboard back:
 Deze toetsen blijven werken, zodat u het toetsenbord altijd kunt terugkrijgen:
 
+This document has nothing in it to show.
+Dit document bevat niets om te tonen.
+
+This file has no slides.
+Dit bestand bevat geen dia’s.
+
+This is the last slide.
+Dit is de laatste dia.
+
+This slide doesn’t fit. Its last lines are left out.
+Deze dia past niet. De laatste regels zijn weggelaten.
+
+This slide has animations. All of it shows at once.
+Deze dia heeft animaties. Alles verschijnt tegelijk.
+
+This slide has no notes.
+Deze dia heeft geen notities.
+
 Timer
 Zelfontspanner
 
 Timer:
 Zelfontspanner:
 
+Title Font
+Titellettertype
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+Zet ‘slide-level: {1}’ in de front matter van het document om bij ‘{0}’ altijd een nieuwe dia te beginnen.
+
 To comment on a pin, choose Comment… from the pin’s menu.
 Kies Reageren… in het menu van de pin om op een pin te reageren.
+
+Turn Slides
+Van dia wisselen
+
+Turn slides:
+Van dia wisselen:
 
 Type the keys. Esc cancels.
 Druk op de gewenste toetsen. Esc annuleert.
@@ -10916,6 +11138,12 @@ Werk Olo op {} bij om hier de andere velden van dit onderdeel te zien.
 
 Use Saved
 Bewaarde gebruiken
+
+Use Separate Displays
+Gebruik aparte schermen
+
+Use “{}” as a Separate Display
+Gebruik ‘{}’ als apart scherm
 
 Vault Details
 Kluisdetails
@@ -10933,6 +11161,9 @@ other: Wat {n} onderbroken downloads achterlieten, wordt verwijderd.
 Clean pacman’s package cache?
 Pakketcache van pacman opschonen?
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewer kan het voor deze presentatie als apart scherm gebruiken en het daarna weer spiegelen.
+
 Websites
 Websites
 
@@ -10941,6 +11172,9 @@ Zolang het venster van de app vooraan staat, gaan uw toetsaanslagen daarheen. De
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 Zolang ‘{}’ vooraan staat, gaan uw toetsaanslagen daarheen. De sneltoetsen van Olo wisselen dan niet van app en vergrendelen het scherm niet. Dit duurt tot u de app afsluit.
+
+White Screen
+Wit scherm
 
 Write a comment
 Schrijf een reactie
@@ -11061,6 +11295,9 @@ er was geen microfoon
 
 Update the Service
 Dienst bijwerken
+
+turns in {}
+wisselt over {}
 
 {n} Lines
 one: {n} regel
@@ -12007,6 +12244,9 @@ Message from {} to {}
 {} is kept for “Release keyboard capture”. Choose other keys.
 {} is gereserveerd voor ‘Toetsenbord vrijgeven’. Kies andere toetsen.
 
+{} over
+{} te lang
+
 {} releases it
 {} geeft het vrij
 
@@ -12057,6 +12297,18 @@ Antwoorden van {} verschijnen hier.
 
 “{}” is still open on the host.
 “{}” staat nog open op de host.
+
+“{}” can’t be presented. {}
+‘{}’ kan niet worden gepresenteerd. {}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+‘{}’ is aangesloten. De dia’s daarop tonen, met uw notities op dit scherm?
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+‘{}’ toont hetzelfde beeld als dit scherm, dus het publiek zou uw notities zien.
+
+“{}” shows this display’s picture, with your notes.
+‘{}’ toont het beeld van dit scherm, met uw notities.
 
 “{}” uses these keys on this layout.
 “{}” gebruikt deze toetsen bij deze indeling.

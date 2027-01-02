@@ -828,7 +828,7 @@ cx.work(
 `.max_size`, `.fits_content()` (as tall as what it shows needs, never
 taller than the smallest screen: every form, panel and dialog),
 `.dialog()`, `WindowOptions::alert(..)`, `.floating()`, `.child()`,
-`.fullscreen()`, `.keep_size(name)`, `.restore_key(key)`,
+`.fullscreen()`, `.fullscreen_on(display)`, `.keep_size(name)`, `.restore_key(key)`,
 `.layer(namespace, layer, anchors)` for a layer surface (Deskbar, the
 desktop, notifications), `.no_panel()`.
 

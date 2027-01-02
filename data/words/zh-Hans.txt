@@ -1138,6 +1138,9 @@ After Mac OS 9: black outlines, lilac grays.
 After Mac OS X’s Aqua: shinier and bluer, with soft outlines.
 沿用 Mac OS X 的 Aqua 风格，蓝色更鲜亮，轮廓更柔和。
 
+After That
+随后
+
 After a minute
 一分钟后
 
@@ -2323,6 +2326,9 @@ As root, with sudo
 As set now
 按当前设置
 
+As the File Says
+按文件设置
+
 As the Mode
 跟随模式
 
@@ -2779,6 +2785,9 @@ Back to Conversations
 Back to Its Own Size
 恢复原来大小
 
+Back to Slides
+返回幻灯片
+
 Back to its own size
 恢复自身大小
 
@@ -3076,6 +3085,12 @@ Bigger text
 Black
 黑色
 
+Black Screen
+黑屏
+
+Black screen, white screen
+黑屏，白屏
+
 Blocked
 受阻
 
@@ -3261,6 +3276,9 @@ By
 
 By App
 按应用
+
+By Hand
+手动
 
 By a parent leaving
 父进程退出
@@ -5380,6 +5398,9 @@ Crop…
 Crypto Wallet
 加密货币钱包
 
+Current Slide
+当前幻灯片
+
 Current hardware state
 当前硬件状态
 
@@ -5481,6 +5502,9 @@ Danish
 
 Dark
 深色
+
+Dark Slides
+深色幻灯片
 
 Dart
 Dart
@@ -6229,6 +6253,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 显示器 {}：{}。点击切换到其他显示器。
 
+Display:
+显示器：
+
 Displays
 显示器
 
@@ -6279,6 +6306,9 @@ Does “{}” show this number?
 
 Does “{}” show {}?
 “{}”上显示的是 {} 吗？
+
+Doesn’t fit
+放不下
 
 Doing
 进行中
@@ -6958,6 +6988,9 @@ End Vault Share
 End elevation for {} before elevating another run.
 请先结束 {} 的提权，再提升其他运行的权限。
 
+End the talk
+结束演讲
+
 Ended
 结束
 
@@ -7285,6 +7318,12 @@ other: 每 {n} 周
 Every {n} years
 other: 每 {n} 年
 
+Every {} min
+每 {} 分钟
+
+Every {} s
+每 {} 秒
+
 Everyone
 所有人
 
@@ -7368,6 +7407,12 @@ Export Flattened PDF
 
 Export Flattened PDF…
 导出扁平化 PDF…
+
+Export Slides and Notes as PDF
+将幻灯片和备注导出为 PDF
+
+Export Slides as PDF
+将幻灯片导出为 PDF
 
 Export Video
 导出视频
@@ -7801,8 +7846,14 @@ Firmware curve · {}
 First Page
 第一页
 
+First Slide
+第一张幻灯片
+
 First folder
 第 1 个文件夹
+
+First slide, last slide
+第一张幻灯片，最后一张幻灯片
 
 First, as the main window
 排在首位，作为主窗口
@@ -7995,6 +8046,9 @@ For a Day
 
 For ever
 永久
+
+For every document that names no font
+用于所有未指定字体的文稿
 
 For finding out why
 用于查找原因
@@ -8415,6 +8469,15 @@ Go to File or Folder…
 
 Go to Folder…
 前往文件夹…
+
+Go to Slide
+前往幻灯片
+
+Go to slide 12
+前往第 12 张幻灯片
+
+Go to {}
+前往 {}
 
 Go to:
 前往：
@@ -8953,11 +9016,17 @@ Its menu needs you: slow response
 Keep Mine
 保留我的
 
+Keep Mirroring
+保持镜像
+
 Keep less scrollback on this computer?
 要减少这台电脑上的回滚缓冲区吗？
 
 Keep less scrollback on {}?
 要减少 {} 上的回滚缓冲区吗？
+
+Keep on One Slide
+保留在一张幻灯片上
 
 Keep {n} Lines
 other: 保留 {n} 行
@@ -8982,6 +9051,12 @@ Keyboard released
 
 Keys that type are kept for typing. Add {}, {} or {}.
 输入字符的键保留用于打字。请加上{}、{}或{}。
+
+Larger Notes
+放大备注
+
+Last Slide
+最后一张幻灯片
 
 Leftovers
 残留文件
@@ -10327,6 +10402,9 @@ Let an app capture the keyboard?
 Let “{}” capture the keyboard?
 允许“{}”捕获键盘？
 
+Light Slides
+浅色幻灯片
+
 Looking… ({})
 正在查找… ({})
 
@@ -10363,6 +10441,9 @@ Mirror Preview
 Moving the Vault
 正在迁移保险库
 
+New Slide At
+新幻灯片始于
+
 New items are shared with this project’s agents.
 新条目会与项目智能体共享。
 
@@ -10377,6 +10458,15 @@ Next New Reply
 
 Next Pin That Asks
 下一个提问的置顶
+
+Next Slide
+下一张幻灯片
+
+Next slide
+下一张幻灯片
+
+Next, slide {}
+接下来，第 {} 张幻灯片
 
 No Camera
 没有相机
@@ -10489,6 +10579,9 @@ Olo 的摄像头服务正在运行（olo-camera.service）。只有按下该键�
 Olo’s fan curve
 Olo 的风扇曲线
 
+Only the slides show. Press Escape to end the talk.
+只显示幻灯片。按 Escape 结束演讲。
+
 Open Page
 打开页面
 
@@ -10506,6 +10599,30 @@ Opens in your browser
 
 Photo
 照片
+
+Present
+放映
+
+Present Unattended
+无人值守放映
+
+Present Unattended…
+无人值守放映…
+
+Present from Current Slide
+从当前幻灯片开始放映
+
+Present in a Window
+在窗口中放映
+
+Presenter View: {}
+演讲者视图：{}
+
+Previous Slide
+上一张幻灯片
+
+Previous slide
+上一张幻灯片
 
 Private Key
 私钥
@@ -10567,6 +10684,12 @@ Replying to {}: {}
 Reported Conversation · {}
 已报告的对话 · {}
 
+Reset Timer
+重置计时器
+
+Reset the timer
+重置计时器
+
 Resolve
 解决
 
@@ -10612,8 +10735,14 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 在平板模式下自动旋转
 
+Same as Text
+与正文相同
+
 Saving which Chrome to start…
 正在保存要启动的 Chrome 版本…
+
+Scroll the notes
+滚动备注
 
 Scrollback on This Host
 此主机的回滚缓冲区
@@ -10690,6 +10819,15 @@ Close:
 Show in {}
 在 {} 中显示
 
+Show Slides On
+幻灯片显示在
+
+Show Slides There
+在那里显示幻灯片
+
+Show or hide these keys
+显示或隐藏这些按键
+
 Show the pin
 显示置顶
 
@@ -10699,14 +10837,62 @@ other: 显示另外 {n} 项
 Show {n} More Lines
 other: 显示另外 {n} 行
 
+Slide {} doesn’t fit
+第 {} 张幻灯片放不下
+
+Slide {} of {}
+第 {} 张，共 {} 张
+
+Slides and Notes as PDF…
+幻灯片和备注（PDF）…
+
+Slides as PDF…
+幻灯片（PDF）…
+
+Slides in a Window
+在窗口中显示幻灯片
+
+Slides: {}
+幻灯片：{}
+
+Smaller Notes
+缩小备注
+
+Start Over After the Last Slide
+最后一张之后从头开始
+
 Start Recording
 开始录制
+
+Start a Slide at Each “{}”
+在每个“{}”处开始幻灯片
+
+Start over after the last slide
+最后一张之后从头开始
+
+Stop Presenting
+停止放映
+
+Swap Displays
+交换显示器
+
+Swap Slides and Presenter View
+交换幻灯片和演讲者视图
+
+Swap the slides and the presenter view
+交换幻灯片和演讲者视图
 
 Take Photo
 拍照
 
+Talk Length
+演讲时长
+
 Tapped alone:
 单按时：
+
+Text Font
+正文字体
 
 That camera isn’t connected.
 那台相机没有连接。
@@ -10731,6 +10917,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 视频开始时相机停止了。
+
+The font “{}” isn’t installed.
+未安装字体“{}”。
 
 The host answered something else.
 主机回答了别的内容。
@@ -10798,6 +10987,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 将桌面栏放在屏幕一角时，会显示工作区概览。
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+“{1}”中的“{0}”部分都在同一张幻灯片上，因为只有“{2}”会开始新的一张。
+
 There isn’t enough USB bandwidth for {}.
 USB 带宽不足，无法使用 {}。
 
@@ -10807,14 +10999,44 @@ These keys can’t be changed. They open Olo Rescue whatever your settings are.
 These still work, so you can always get the keyboard back:
 以下按键仍然有效，您随时可以收回键盘：
 
+This document has nothing in it to show.
+此文稿中没有可显示的内容。
+
+This file has no slides.
+此文件没有幻灯片。
+
+This is the last slide.
+这是最后一张幻灯片。
+
+This slide doesn’t fit. Its last lines are left out.
+此幻灯片放不下，最后几行已略去。
+
+This slide has animations. All of it shows at once.
+此幻灯片有动画，所有内容会一次显示。
+
+This slide has no notes.
+此幻灯片没有备注。
+
 Timer
 定时器
 
 Timer:
 定时器：
 
+Title Font
+标题字体
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+要始终从“{}”开始新幻灯片，请在文稿开头的设置中写入“slide-level: {}”。
+
 To comment on a pin, choose Comment… from the pin’s menu.
 要评论置顶，请从置顶的菜单中选取“评论…”。
+
+Turn Slides
+切换幻灯片
+
+Turn slides:
+切换幻灯片：
 
 Type the keys. Esc cancels.
 请按下要使用的按键。Esc 取消。
@@ -10831,6 +11053,12 @@ Update Olo on {} to see this item’s other fields here.
 Use Saved
 使用已保存的
 
+Use Separate Displays
+使用独立显示器
+
+Use “{}” as a Separate Display
+将“{}”用作独立显示器
+
 Vault Details
 保险库详情
 
@@ -10846,6 +11074,9 @@ other: {n} 个中断的下载留下的文件会被删除。
 Clean pacman’s package cache?
 清理 pacman 的软件包缓存？
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewer 可以在这次演讲中将它用作独立显示器，并在演讲结束后恢复镜像。
+
 Websites
 网站
 
@@ -10854,6 +11085,9 @@ While its window is in front, the keys you press go to it, so Olo’s shortcuts 
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 “{}”位于前台时，您按下的键都会发送给它，Olo 的快捷键不会切换应用或锁定屏幕。这会持续到您退出该应用。
+
+White Screen
+白屏
 
 Write a comment
 写评论
@@ -10974,6 +11208,9 @@ there was no microphone
 
 Update the Service
 更新服务
+
+turns in {}
+{} 后切换
 
 {n} Lines
 other: {n} 行
@@ -11902,6 +12139,9 @@ Message from {} to {}
 {} is kept for “Release keyboard capture”. Choose other keys.
 {}保留给“释放键盘”。请选择其他键。
 
+{} over
+超时 {}
+
 {} releases it
 按{}释放
 
@@ -11952,6 +12192,18 @@ Keep English (US)
 
 “{}” is still open on the host.
 “{}”仍在主机上打开。
+
+“{}” can’t be presented. {}
+无法放映“{}”。{}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+“{}”已连接。要在上面显示幻灯片，并在此显示器上显示备注吗？
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+“{}”显示的画面与此显示器相同，观众会看到您的备注。
+
+“{}” shows this display’s picture, with your notes.
+“{}”正在显示此显示器的画面，包括您的备注。
 
 “{}” uses these keys on this layout.
 在此布局中，“{}”使用这些键。

@@ -105,6 +105,14 @@ pub fn thread_text_system() -> Arc<WindowTextSystem> {
     TEXT.with(|t| t.borrow_mut().get_or_insert_with(|| Arc::new(WindowTextSystem::new(display().text_system.clone()))).clone())
 }
 
+/// Gives the calling thread a text system of its own, outside any app:
+/// for a command that lays text out and prints what came of it, with no
+/// window and no display ([`thread_text_system`] is it from now on).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub fn set_standalone_text() {
+    TEXT.with(|t| *t.borrow_mut() = Some(Arc::new(WindowTextSystem::new(crate::TextSystem::standalone()))));
+}
+
 /// The windows on a looper (most loopers have one; a window's menus and
 /// tips are windows on its looper too).
 #[derive(Default)]
@@ -3149,6 +3157,20 @@ impl<'a> WindowCx<'a> {
     /// view's next `body` follow once app_server has done it.
     pub fn toggle_fullscreen(&self) {
         self.on_display(|window| window.toggle_fullscreen());
+    }
+
+    /// Asks for the window full screen on the display named `name`
+    /// ([`crate::display_names`]), moved there if it fills another; for
+    /// None, or a display that has gone, the one it is on.
+    pub fn fill_display(&self, name: Option<String>) {
+        self.on_display(move |window| window.fill_display(name.as_deref()));
+    }
+
+    /// Asks for the window at its own size again, whether or not it is
+    /// full screen yet: asked for a moment ago, it isn't
+    /// ([`Self::toggle_fullscreen`] would ask for it once more).
+    pub fn leave_full_screen(&self) {
+        self.on_display(|window| window.leave_full_screen());
     }
 
     /// Keeps the screen from dimming, locking or sleeping while the

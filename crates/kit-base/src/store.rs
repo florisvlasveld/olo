@@ -137,9 +137,10 @@ pub fn save_bytes(path: impl Into<PathBuf>, bytes: Vec<u8>) {
     STORE.save(path.into(), bytes);
 }
 
-/// Keep a read, edit and write together on the store thread. Quitting
-/// or upgrading the app must finish these edits too.
-pub(crate) fn edit(f: impl FnOnce() + Send + 'static) {
+/// Keep a read, edit and write together on the store thread, or a short
+/// request that must not be lost. Quitting or upgrading the app finishes
+/// these too.
+pub fn edit(f: impl FnOnce() + Send + 'static) {
     STORE.push(Job::Edit(Box::new(f)));
 }
 

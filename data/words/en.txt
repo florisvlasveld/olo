@@ -377,6 +377,7 @@ After BeOS: glossy, bright and friendly.
 After BeOS: glossy, bright and friendly. Sky gray by day and ocean blue by night.
 After Mac OS 9: black outlines, lilac grays.
 After Mac OS X’s Aqua: shinier and bluer, with soft outlines.
+After That
 After a minute
 After tap and drag:
 After the active window
@@ -772,6 +773,7 @@ As root, over SSH
 As root, with an SSH key
 As root, with sudo
 As set now
+As the File Says
 As the Mode
 As the other mice
 As wide as the widgets
@@ -924,6 +926,7 @@ Back Up These Folders
 Back to Chats
 Back to Conversations
 Back to Its Own Size
+Back to Slides
 Back to its own size
 Back to its own size, or hide
 Back to the Days
@@ -1023,6 +1026,8 @@ Bigger
 Bigger Text
 Bigger text
 Black
+Black Screen
+Black screen, white screen
 Blocked
 Blue
 Blue:
@@ -1085,6 +1090,7 @@ Busy at least
 Buttons
 By
 By App
+By Hand
 By a parent leaving
 By at least
 By the hour for the next 5 days (the provider’s reach):
@@ -1791,6 +1797,7 @@ Crop
 Cropped to {} × {}
 Crop…
 Crypto Wallet
+Current Slide
 Current hardware state
 Current host account: Not signed in
 Current host account: {}
@@ -1825,6 +1832,7 @@ Daemon update ready
 Daemon:
 Danish
 Dark
+Dark Slides
 Dart
 Data Provider…
 Database
@@ -2074,6 +2082,7 @@ Display Name
 Display Name:
 Display Panel
 Display {}: {}. Click to go to another display.
+Display:
 Displays
 Displays:
 Divider
@@ -2091,6 +2100,7 @@ Documents
 Does nothing
 Does “{}” show this number?
 Does “{}” show {}?
+Doesn’t fit
 Doing
 Domain:
 Done
@@ -2317,6 +2327,7 @@ End Test
 End Them
 End Vault Share
 End elevation for {} before elevating another run.
+End the talk
 Ended
 Ended the test (process {}): its slots go back to the pool.
 Ended the test (process {}, made up).
@@ -2426,6 +2437,8 @@ Every {n} days
 Every {n} months
 Every {n} weeks
 Every {n} years
+Every {} min
+Every {} s
 Everyone
 Everyone in the rex group shares one server, run as the rex account.
 Everyone in the rex group shares this server, and every terminal on it runs as the rex account.
@@ -2454,6 +2467,8 @@ Expand {}
 Export
 Export Flattened PDF
 Export Flattened PDF…
+Export Slides and Notes as PDF
+Export Slides as PDF
 Export Video
 Export Video…
 Olo can’t edit this video.\n\n{}
@@ -2598,7 +2613,9 @@ Firmer
 Firmware curve
 Firmware curve · {}
 First Page
+First Slide
 First folder
+First slide, last slide
 First, as the main window
 Fish
 Fit Page
@@ -2663,6 +2680,7 @@ For AirPods, set this in Preferences ▸ AirPods.
 For Every Link
 For a Day
 For ever
+For every document that names no font
 For finding out why
 For headphones that sense when you wear them. Music plays again when you put them back on.
 For one agent, turn it on in Olo Rex Client’s Agents menu, or in a pane’s, a tab’s or an Activity row’s menu.
@@ -2803,6 +2821,9 @@ Go to End
 Go to File or Folder
 Go to File or Folder…
 Go to Folder…
+Go to Slide
+Go to slide 12
+Go to {}
 Go to:
 Goes to the pin “{}”
 Goes to “{}” in the pin “{}”
@@ -2982,8 +3003,10 @@ Imported “{}” into the Vault without its {}.
 Its attached files can’t come back.
 Its menu needs you: slow response
 Keep Mine
+Keep Mirroring
 Keep less scrollback on this computer?
 Keep less scrollback on {}?
+Keep on One Slide
 Keep {n} Lines
 Kept for {} until it runs again
 Kept for {} until they run again
@@ -2992,6 +3015,8 @@ Keyboard Capture
 Keyboard captured
 Keyboard released
 Keys that type are kept for typing. Add {}, {} or {}.
+Larger Notes
+Last Slide
 Leftovers
 IP Address: {}
 IP address:
@@ -3440,6 +3465,7 @@ Its harness says it is in this one
 Launch options to remove · {}
 Let an app capture the keyboard?
 Let “{}” capture the keyboard?
+Light Slides
 Looking… ({})
 Mail closes its window once the message being sent has gone.
 Mail didn’t close: a reply wasn’t sent (its card says why).
@@ -3452,11 +3478,15 @@ Message to {}
 Menu key
 Mirror Preview
 Moving the Vault
+New Slide At
 New items are shared with this project’s agents.
 Next Camera
 Next New Comment
 Next New Reply
 Next Pin That Asks
+Next Slide
+Next slide
+Next, slide {}
 No Camera
 No Comments Yet
 No Conversation
@@ -3494,12 +3524,21 @@ Olo saved your choice but couldn’t start the installed Chrome.
 Olo's camera key service is out of date
 Olo's camera service runs (olo-camera.service). Only a press of the key turns the camera back on.
 Olo’s fan curve
+Only the slides show. Press Escape to end the talk.
 Open Page
 Open Page…
 Open Pictures Folder
 Open Videos Folder
 Opens in your browser
 Photo
+Present
+Present Unattended
+Present Unattended…
+Present from Current Slide
+Present in a Window
+Presenter View: {}
+Previous Slide
+Previous slide
 Private Key
 Public Key
 Reading fields…
@@ -3520,6 +3559,8 @@ Reply withheld by the provider
 Replying to
 Replying to {}: {}
 Reported Conversation · {}
+Reset Timer
+Reset the timer
 Resolve
 Resolve Pin
 Resolved
@@ -3535,7 +3576,9 @@ Right ⌃ Control
 Right ⌘ Command
 Right ⌥ Option
 Rotate automatically in tablet mode
+Same as Text
 Saving which Chrome to start…
+Scroll the notes
 Scrollback on This Host
 Scrollback on this computer is now {n} lines.
 Scrollback on {} is now {n} lines.
@@ -3564,9 +3607,28 @@ Show in {}
 Show the pin
 Show {n} More
 Show {n} More Lines
+Show Slides On
+Show Slides There
+Show or hide these keys
+Slide {} doesn’t fit
+Slide {} of {}
+Slides and Notes as PDF…
+Slides as PDF…
+Slides in a Window
+Slides: {}
+Smaller Notes
+Start Over After the Last Slide
 Start Recording
+Start a Slide at Each “{}”
+Start over after the last slide
+Stop Presenting
+Swap Displays
+Swap Slides and Presenter View
+Swap the slides and the presenter view
 Take Photo
+Talk Length
 Tapped alone:
+Text Font
 That camera isn’t connected.
 That machine has neither curl nor wget to fetch Rex’s installer with. Install one of them there first.
 That message is archived, or the host no longer has it.
@@ -3575,6 +3637,7 @@ The Hyper key (✦) includes ⇧ Shift
 The Vault service and its passwords and keys stay on this host.
 The agent is no longer there.
 The camera stopped as the video started.
+The font “{}” isn’t installed.
 The host answered something else.
 The link couldn’t be opened.
 The new harness receives the conversation Armada recorded for {}: {}. Reminders are kept.
@@ -3597,25 +3660,40 @@ Replace {} with {}?
 The video couldn’t be saved: {}
 The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
 There isn’t enough USB bandwidth for {}.
 These keys can’t be changed. They open Olo Rescue whatever your settings are.
 These still work, so you can always get the keyboard back:
+This document has nothing in it to show.
+This file has no slides.
+This is the last slide.
+This slide doesn’t fit. Its last lines are left out.
+This slide has animations. All of it shows at once.
+This slide has no notes.
 Timer
 Timer:
+Title Font
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
 To comment on a pin, choose Comment… from the pin’s menu.
+Turn Slides
+Turn slides:
 Type the keys. Esc cancels.
 Until you come back to this window
 Update Olo on this computer to see this item’s other fields here.
 Update Olo on {} to see this item’s other fields here.
 Use Saved
+Use Separate Displays
+Use “{}” as a Separate Display
 Vault Details
 Video
 Remove the other copy of Rex
 Remove the partial files from {n} interrupted downloads.
 Clean pacman’s package cache?
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
 Websites
 While its window is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
+White Screen
 Write a comment
 Write a comment…
 Your account can’t read {}.
@@ -3656,6 +3734,7 @@ the sound server didn’t say which microphone it opened for “{}”
 the sound server stopped
 there was no microphone
 Update the Service
+turns in {}
 {n} Lines
 {n} changed
 {n} comments
@@ -3965,6 +4044,7 @@ Message from {} to {}
 {} is kept for quitting Olo in an emergency. Choose other keys.
 {} is kept for switching to a text console. Choose other keys.
 {} is kept for “Release keyboard capture”. Choose other keys.
+{} over
 {} releases it
 {}, can’t be changed
 {}, {} after Rex restarts
@@ -3982,6 +4062,10 @@ Keep English (US)
 {}’s replies show here.
 “Release keyboard capture” always needs keys. It still has {}.
 “{}” is still open on the host.
+“{}” can’t be presented. {}
+“{}” is connected. Show the slides on it, with your notes on this display?
+“{}” shows the same picture as this display, so the audience would see your notes.
+“{}” shows this display’s picture, with your notes.
 “{}” uses these keys on this layout.
 No key types {} on this layout.
 Lead Agent Configuration

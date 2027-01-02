@@ -42,6 +42,7 @@ pub mod phone;
 pub mod pool;
 pub mod power_button;
 pub mod power_mode;
+pub mod presenting;
 pub mod program;
 pub mod recording;
 pub mod remote_desktop;

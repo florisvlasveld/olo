@@ -161,7 +161,7 @@ pub fn load(entry: &Item, want: Want, cancel: &Arc<AtomicBool>, send: Send) {
             (_, "svg" | "svgz") => svg(&entry.path, max_image / 2),
             (_, "pdf") => return pdf::load(&entry.path, cancel, send),
             (_, "pptx" | "ppsx" | "potx") => return crate::pptx::load(&entry.path, cancel, send),
-            (_, "md" | "markdown" | "mdown") => doc::markdown_while(&entry.path, cancel),
+            _ if crate::slides::presents(&entry.path) => doc::markdown_while(&entry.path, cancel),
             (_, "docx" | "odt" | "rtf" | "odp") => doc::office_while(&entry.path, &ext, cancel),
             (_, "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" | "csv" | "tsv") => doc::table(&entry.path, &ext),
             (_, "ttf" | "otf" | "ttc" | "otc") => font(&entry.path),
@@ -521,7 +521,7 @@ fn svg(path: &Path, max: u32) -> Result<Update, String> {
         },
         ..Default::default()
     };
-    opt.fontdb_mut().load_system_fonts();
+    opt.fontdb = crate::pptx::system_fonts();
     let tree = usvg::Tree::from_data(&data, &opt);
     drop(opt);
     let source = PictureStamp { linked_images: linked_images.into_inner().unwrap()?.map(|stamp| stamp.finalize().into()), ..source };

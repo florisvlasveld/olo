@@ -435,7 +435,7 @@ impl RichView {
             Block::Item(..) => "ListItem",
             Block::Code { .. } => "Code",
             Block::Table { .. } => "Table",
-            Block::Picture { .. } => "Image",
+            Block::Picture { .. } | Block::PictureFile { .. } => "Image",
             _ => "Paragraph",
         };
         let mut laid = Laid { top, bottom: top, draws: Vec::new(), links: Vec::new(), text: String::new(), role, slug: None };
@@ -529,6 +529,8 @@ impl RichView {
                 laid.text = alt.clone();
                 y += rect.h;
             }
+            // (Only a slide has one: `doc::read_slides`.)
+            Block::PictureFile { alt, .. } => laid.text = alt.clone(),
             Block::Rule => {
                 laid.draws.push(Draw::HLine { x0, x1: x0 + w, y: snap(y + 12.0), ends: false, color: ink.rule });
                 y += 25.0;
@@ -799,6 +801,15 @@ impl RichView {
     /// Where it's scrolled to (the keys that page through it).
     pub fn scroll(&self) -> &ScrollHandle {
         &self.scroll
+    }
+
+    /// The block at the top of what shows: a heading in its upper half,
+    /// else the one its top edge is in.
+    pub fn block_in_view(&self) -> usize {
+        let (top, tall) = (-f32::from(self.scroll.offset().y), f32::from(self.scroll.bounds().size.height));
+        let first = self.laid.partition_point(|l| l.bottom <= top);
+        let headed = self.laid.iter().enumerate().skip(first).take_while(|(_, l)| l.top < top + tall / 2.0).find(|(_, l)| l.slug.is_some());
+        headed.map_or(first, |(i, _)| i)
     }
 
     // ---- selecting -----------------------------------------------------------

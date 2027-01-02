@@ -345,6 +345,7 @@ pub const APP_KEYS: &[AppKey] = &[
     // StyledEdit: TextEdit's on a Mac, WordPad's on Windows, StyledEdit's
     // on BeOS.
     k("styled-edit.new-rich", STYLED_EDIT, "new-rich", "New Rich Text", &["Shift+Cmd+N"], &["Ctrl+Shift+N"], &["Alt+Shift+N"]),
+    k("styled-edit.present", STYLED_EDIT, "present", "Present", &["Cmd+Alt+P", "F5"], &["F5"], &["Alt+Ctrl+P", "F5"]),
     k("styled-edit.replace", STYLED_EDIT, "replace", "Replace", &["Alt+Cmd+F"], &["Ctrl+H"], &["Alt+R"]),
     k("styled-edit.replace-same", STYLED_EDIT, "replace-same", "Replace and find again", &["Alt+Cmd+G"], &["Ctrl+Shift+H"], &["Alt+T"]),
     k("styled-edit.bold", STYLED_EDIT, "bold", "Bold", &["Cmd+B"], &["Ctrl+B"], &["Alt+B"]),
@@ -408,7 +409,11 @@ pub const APP_KEYS: &[AppKey] = &[
     k("viewer.last-page", VIEWER, "last-page", "Last Page", &["End"], &["End"], &["End"]),
     k("viewer.fit-width", VIEWER, "fit-width", "Fit Width", &["Cmd+8"], &["Ctrl+8"], &["Alt+8"]),
     k("viewer.full-screen", VIEWER, "fullscreen", "Full Screen", &["Ctrl+Cmd+F"], &["F11"], &["Alt+Shift+F"]),
-    k("viewer.presentation", VIEWER, "presentation", "Presentation", &["Cmd+Shift+P"], &["F5"], &["Alt+Shift+P"]),
+    k("viewer.presentation", VIEWER, "presentation", "Presentation", &["Cmd+Shift+P"], &["Ctrl+Shift+P"], &["Alt+Shift+P"]),
+    // A talk: Keynote's keys, and PowerPoint's F5 whichever keyboard it
+    // is, which is what a clicker's start button sends.
+    k("viewer.present", VIEWER, "present", "Present", &["Cmd+Alt+P", "F5"], &["F5"], &["Alt+Ctrl+P", "F5"]),
+    k("viewer.present-here", VIEWER, "present-here", "Present from Current Slide", &["Shift+F5"], &["Shift+F5"], &["Shift+F5"]),
     k("viewer.export", VIEWER, "export", "Export Flattened PDF or Video", &["Cmd+Shift+E"], &["Ctrl+Shift+E"], &["Alt+Shift+E"]),
     k("viewer.flip-h", VIEWER, "flip-h", "Flip Horizontal", &["Cmd+Shift+H"], &["Ctrl+Shift+H"], &["Alt+Shift+H"]),
     k("viewer.flip-v", VIEWER, "flip-v", "Flip Vertical", &["Cmd+Shift+V"], &["Ctrl+Shift+V"], &["Alt+Shift+V"]),

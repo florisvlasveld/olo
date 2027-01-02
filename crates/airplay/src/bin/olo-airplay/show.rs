@@ -561,6 +561,7 @@ fn shown(args: &[String], receiver: &str, target: &Target<'_>) -> Result<(), Str
             rate: if paused { 0.0 } else { 1.0 },
             as_of: airplay::now_ms(),
             started,
+            screen: Some((screen.width, screen.height)),
             live: true,
             source: Some(if what.screen.is_some() { airplay::LiveSource::AgentScreen } else { airplay::LiveSource::Desktop }),
         };

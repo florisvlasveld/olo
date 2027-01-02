@@ -155,6 +155,7 @@ fn test_shared() -> Shared {
         rate: 1.0,
         as_of: 0,
         started: 0,
+        screen: None,
         live: true,
         source: Some(olo_protocol::airplay::LiveSource::Desktop),
     }];

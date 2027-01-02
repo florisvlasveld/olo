@@ -69,6 +69,9 @@ pub struct WindowOptions {
     /// that takes the whole of their attention, done with the keyboard
     /// (the palm trainer). `size` is what it's laid out at until then.
     pub fullscreen: bool,
+    /// The display it opens full screen on, by name
+    /// ([`Self::fullscreen_on`]).
+    pub fullscreen_on: Option<String>,
     /// Opens at the size the window of this name was last left at, `size`
     /// the first time (`kept`): an app's main window, a document's.
     pub keep_size: Option<SharedString>,
@@ -115,6 +118,7 @@ impl WindowOptions {
             under_pointer: false,
             restore_key: None,
             fullscreen: false,
+            fullscreen_on: None,
             keep_size: None,
             keep_position: false,
             content_height: None,
@@ -228,6 +232,16 @@ impl WindowOptions {
     /// Opens full screen (see [`Self::fullscreen`]).
     pub fn fullscreen(mut self) -> Self {
         self.fullscreen = true;
+        self
+    }
+
+    /// Opens full screen on the display named `display`
+    /// ([`crate::display_names`]), wherever the person is: a talk's
+    /// slides on the projector. (One that has gone is passed over for the
+    /// display the person is at.) `WindowCx::fill_display` moves it later.
+    pub fn fullscreen_on(mut self, display: Option<String>) -> Self {
+        self.fullscreen = true;
+        self.fullscreen_on = display;
         self
     }
 
@@ -378,6 +392,7 @@ impl WindowOptions {
             // panel, the command palette's) shows what's under it.
             background: if self.layer.is_some() && !self.panel { olo_interface::WindowBackgroundAppearance::Transparent } else { olo_interface::WindowBackgroundAppearance::Opaque },
             fullscreen: self.fullscreen,
+            fullscreen_on: self.fullscreen_on.clone(),
             resizable: !self.fixed,
             focus: self.layer.as_ref().is_none_or(|l| l.keyboard != olo_interface::LayerKeyboard::None),
             raise_group: self.raise_group.clone(),

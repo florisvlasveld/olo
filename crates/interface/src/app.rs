@@ -595,6 +595,10 @@ pub struct WindowSpec {
     pub session_lock_output: Option<u64>,
     pub background: WindowBackgroundAppearance,
     pub fullscreen: bool,
+    /// The display it opens full screen on, by name ([`display_names`]):
+    /// a talk's slides on the projector. One that isn't there is passed
+    /// over, as None: the display the person is at.
+    pub fullscreen_on: Option<String>,
     /// The person can size it.
     pub resizable: bool,
     /// It takes the keyboard as it opens.
@@ -632,6 +636,7 @@ impl WindowSpec {
             session_lock_output: None,
             background: WindowBackgroundAppearance::Opaque,
             fullscreen: false,
+            fullscreen_on: None,
             resizable: true,
             focus: true,
             raise_group: None,
@@ -662,6 +667,7 @@ impl WindowSpec {
             layer_shell: self.layer_shell.clone(),
             dialog: self.dialog,
             fullscreen: self.fullscreen,
+            fullscreen_on: self.fullscreen_on.clone(),
             foreign_parent: self.foreign_parent.clone(),
             opener: None,
             independent: false,

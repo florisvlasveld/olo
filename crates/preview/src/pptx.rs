@@ -33,7 +33,10 @@ use base64::Engine as _;
 use resvg::usvg::fontdb;
 
 use super::load::{Body, Send, Update, open_regular_file};
-use crate::Bitmap;
+use crate::{
+    Bitmap,
+    doc::{Block, Span},
+};
 
 /// Slides are rendered this tall, in pixels (as a PDF's pages).
 const SLIDE_PX: f32 = 1080.0;
@@ -416,6 +419,50 @@ fn svg_family(name: &str) -> String {
 
 // ---- fonts -----------------------------------------------------------------
 
+/// The system's fonts, for a drawing's text, each kind of font
+/// ("sans-serif") a family that is there ([`with_fallbacks`]).
+pub(crate) fn system_fonts() -> Arc<fontdb::Database> {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    Arc::new(with_fallbacks(db))
+}
+
+/// fontdb takes for each kind of font the family fontconfig names last,
+/// installed or not (FreeSans on Fedora), and text in a font the computer
+/// lacks was then left out of the drawing. Give measurement and SVG
+/// rendering the same fallback while keeping a working alias.
+fn with_fallbacks(mut db: fontdb::Database) -> fontdb::Database {
+    use fontdb::Family;
+    let available = |db: &fontdb::Database, family: Family| db.query(&fontdb::Query { families: &[family], ..Default::default() }).is_some();
+    if !available(&db, Family::SansSerif) {
+        let families = olo_theme::fonts::UI;
+        if !available(&db, Family::Name(families[0])) {
+            if let Some(dir) = olo_xdg::fonts_dir() {
+                db.load_fonts_dir(dir);
+            } else {
+                for &bytes in olo_xdg::embedded_fonts() {
+                    db.load_font_data(bytes.to_vec());
+                }
+            }
+        }
+        if let Some(family) = families.iter().copied().find(|&name| available(&db, Family::Name(name))) {
+            db.set_sans_serif_family(family);
+        }
+    }
+    let ours = |db: &fontdb::Database, names: [&'static str; 2]| names.into_iter().find(|name| available(db, Family::Name(name)));
+    if !available(&db, Family::Serif)
+        && let Some(name) = ours(&db, ["Noto Serif", "Noto Sans"])
+    {
+        db.set_serif_family(name);
+    }
+    if !available(&db, Family::Monospace)
+        && let Some(name) = ours(&db, ["Noto Sans Mono", "DejaVu Sans Mono"])
+    {
+        db.set_monospace_family(name);
+    }
+    db
+}
+
 /// The fonts text is measured with (the system's, as resvg draws with).
 struct Fonts {
     db: Arc<fontdb::Database>,
@@ -424,31 +471,12 @@ struct Fonts {
 
 impl Fonts {
     fn new() -> Fonts {
-        let mut db = fontdb::Database::new();
-        db.load_system_fonts();
-        Self::from_database(db)
+        Fonts { db: system_fonts(), found: Default::default() }
     }
 
-    fn from_database(mut db: fontdb::Database) -> Fonts {
-        // A generic family can point to an absent font. Give measurement
-        // and SVG rendering the same fallback while keeping a working alias.
-        let available = |db: &fontdb::Database, family| db.query(&fontdb::Query { families: &[family], ..Default::default() }).is_some();
-        if !available(&db, fontdb::Family::SansSerif) {
-            let families = olo_theme::fonts::UI;
-            if !available(&db, fontdb::Family::Name(families[0])) {
-                if let Some(dir) = olo_xdg::fonts_dir() {
-                    db.load_fonts_dir(dir);
-                } else {
-                    for &bytes in olo_xdg::embedded_fonts() {
-                        db.load_font_data(bytes.to_vec());
-                    }
-                }
-            }
-            if let Some(family) = families.iter().copied().find(|&name| available(&db, fontdb::Family::Name(name))) {
-                db.set_sans_serif_family(family);
-            }
-        }
-        Fonts { db: Arc::new(db), found: Default::default() }
+    #[cfg(test)]
+    fn from_database(db: fontdb::Database) -> Fonts {
+        Fonts { db: Arc::new(with_fallbacks(db)), found: Default::default() }
     }
 
     fn svg_options(&self) -> resvg::usvg::Options<'static> {
@@ -1428,7 +1456,7 @@ impl<'a> Draw<'a> {
 
 /// A presentation, open: its slides in order, and what every slide
 /// shares.
-pub(crate) struct Deck {
+pub struct Deck {
     zip: Zip,
     /// A slide's size, in points.
     pub size: (f32, f32),
@@ -1454,6 +1482,10 @@ impl Deck {
 
     pub fn len(&self) -> usize {
         self.slides.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.slides.is_empty()
     }
 
     fn part(&mut self, path: &str) -> Option<Arc<Part>> {
@@ -1559,6 +1591,45 @@ impl Deck {
         out.join("\n")
     }
 
+    /// Whether anything on slide `i` comes, goes or moves as it is shown
+    /// (its animations, which aren't played).
+    pub fn animates(&mut self, i: usize) -> bool {
+        fn effect(n: &Node) -> bool {
+            n.attr("presetClass").is_some() || n.kids.iter().any(effect)
+        }
+        self.slides.get(i).cloned().and_then(|p| Part::open(&mut self.zip, &p)).is_some_and(|slide| slide.root.kid("timing").is_some_and(effect))
+    }
+
+    /// What the speaker says over slide `i`: the text of its notes page
+    /// (not its picture of the slide, its number or its date), a block a
+    /// paragraph.
+    pub fn notes(&mut self, i: usize) -> Vec<Block> {
+        let page = self.slides.get(i).cloned().and_then(|p| Part::open(&mut self.zip, &p)).and_then(|slide| Part::open(&mut self.zip, slide.linked("notesSlide")?));
+        let Some(tree) = page.as_ref().and_then(|page| page.root.at(&["cSld", "spTree"])) else { return Vec::new() };
+        let mut out = Vec::new();
+        for text in tree.kids.iter().filter(|s| placeholder(s).is_some_and(|(kind, _)| kind == "body")).filter_map(|s| s.kid("txBody")) {
+            for p in text.all("p") {
+                let mut spans: Vec<Span> = Vec::new();
+                for r in &p.kids {
+                    let on = |key: &str| r.kid("rPr").and_then(|r| r.attr(key)).is_some_and(|v| v == "1" || v == "true");
+                    match r.name.as_str() {
+                        "r" | "fld" => spans.extend(r.kid("t").map(|t| Span { text: t.text.clone(), bold: on("b"), italic: on("i"), ..Default::default() })),
+                        "br" => spans.push(Span { text: "\n".into(), ..Default::default() }),
+                        _ => {}
+                    }
+                }
+                if spans.iter().all(|s| s.text.trim().is_empty()) {
+                    continue;
+                }
+                let style = p.kid("pPr");
+                let level = style.and_then(|s| s.num("lvl")).unwrap_or(0.0).clamp(0.0, 8.0) as u8;
+                let bulleted = style.is_some_and(|s| s.kid("buChar").is_some() || s.kid("buAutoNum").is_some());
+                out.push(if bulleted || level > 0 { Block::Item(level, "•".into(), spans) } else { Block::Para(spans) });
+            }
+        }
+        out
+    }
+
     /// Slide `i` drawn `tall` pixels high.
     #[cfg(test)]
     pub fn render(&mut self, i: usize, tall: f32) -> Option<Bitmap> {
@@ -1655,7 +1726,7 @@ pub(crate) mod tests {
     /// bar of its own, a title's and a body's placeholders and styles), a
     /// layout, and three slides: a title and bullets in the layout's
     /// placeholders; shapes, a line, a rotated box, a cropped picture and
-    /// a table; and a slide that is one picture.
+    /// a table; and a slide that is one picture. The first has notes.
     pub(crate) fn deck(path: &Path) {
         deck_with_font(path, "Noto Sans");
     }
@@ -1737,11 +1808,24 @@ pub(crate) mod tests {
                 r#"<p:pic><p:nvPicPr><p:cNvPr id="2" name="p"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#
             )
         );
+        let notes = format!(
+            r#"<p:notes {NS}>{}</p:notes>"#,
+            tree(&format!(
+                "{}{}{}",
+                sp(2, r#"<p:ph type="sldImg"/>"#, "", ""),
+                sp(
+                    3,
+                    r#"<p:ph type="body" idx="1"/>"#,
+                    "",
+                    r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Thank the </a:t></a:r><a:r><a:rPr b="1"/><a:t>north</a:t></a:r></a:p><a:p/><a:p><a:pPr><a:buChar char="&#8226;"/></a:pPr><a:r><a:t>Then the offices</a:t></a:r></a:p></p:txBody>"#
+                ),
+                sp(4, r#"<p:ph type="sldNum" idx="5"/>"#, "", r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:fld id="{1}" type="slidenum"><a:t>1</a:t></a:fld></a:p></p:txBody>"#)
+            ))
+        );
         let presentation = format!(
             r#"<p:presentation {NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId3"/><p:sldId id="258" r:id="rId4"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>"#
         );
-        let slide_rels =
-            |picture: bool| rels(&[("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml")].iter().copied().chain(picture.then_some(("rId2", "image", "../media/image1.png"))).collect::<Vec<_>>());
+        let slide_rels = rels(&[("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"), ("rId2", "image", "../media/image1.png")]);
         let files: Vec<(&str, Vec<u8>)> = vec![
             ("ppt/presentation.xml", presentation.into_bytes()),
             (
@@ -1760,11 +1844,12 @@ pub(crate) mod tests {
             ("ppt/slideLayouts/slideLayout1.xml", layout.into_bytes()),
             ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels(&[("rId1", "slideMaster", "../slideMasters/slideMaster1.xml")]).into_bytes()),
             ("ppt/slides/slide1.xml", slide1.into_bytes()),
-            ("ppt/slides/_rels/slide1.xml.rels", slide_rels(false).into_bytes()),
+            ("ppt/slides/_rels/slide1.xml.rels", rels(&[("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"), ("rId2", "notesSlide", "../notesSlides/notesSlide1.xml")]).into_bytes()),
+            ("ppt/notesSlides/notesSlide1.xml", notes.into_bytes()),
             ("ppt/slides/slide2.xml", slide2.into_bytes()),
-            ("ppt/slides/_rels/slide2.xml.rels", slide_rels(true).into_bytes()),
+            ("ppt/slides/_rels/slide2.xml.rels", slide_rels.clone().into_bytes()),
             ("ppt/slides/slide3.xml", slide3.into_bytes()),
-            ("ppt/slides/_rels/slide3.xml.rels", slide_rels(true).into_bytes()),
+            ("ppt/slides/_rels/slide3.xml.rels", slide_rels.into_bytes()),
             ("ppt/media/image1.png", picture()),
         ];
         let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
@@ -1831,6 +1916,43 @@ pub(crate) mod tests {
         assert!(texts[first].contains(r##"font-size="24.00""##));
         let run = texts.iter().find(|t| t.contains(">12%</tspan>")).unwrap();
         assert!(run.contains(r##"font-size="20.00" fill="#c00000""##) && run.contains(">North:</tspan>"), "{run}");
+    }
+
+    /// A slide's notes are its notes page's text and nothing else of that
+    /// page; a slide with no notes page has none.
+    #[test]
+    fn a_slides_notes() {
+        let (mut d, _dir) = made();
+        let notes = d.notes(0);
+        assert_eq!(crate::slides::words(&notes), "Thank the north\n• Then the offices");
+        assert!(matches!(&notes[0], Block::Para(spans) if !spans[0].bold && spans[1].bold));
+        assert!(d.notes(1).is_empty() && d.notes(9).is_empty());
+    }
+
+    /// Text in a font this computer doesn't have (Calibri, of most decks)
+    /// is drawn in one it has. It was left out of the slide.
+    #[test]
+    fn text_in_a_font_that_is_not_here_is_drawn() {
+        use std::io::{Read as _, Write as _};
+        let dir = tempfile::tempdir().unwrap();
+        let (with, without) = (dir.path().join("with.pptx"), dir.path().join("without.pptx"));
+        deck(&with);
+        let mut from = zip::ZipArchive::new(std::fs::File::open(&with).unwrap()).unwrap();
+        let mut to = zip::ZipWriter::new(std::fs::File::create(&without).unwrap());
+        for i in 0..from.len() {
+            let mut file = from.by_index(i).unwrap();
+            let (name, mut bytes) = (file.name().unwrap().into_owned(), Vec::new());
+            file.read_to_end(&mut bytes).unwrap();
+            if name.contains("theme") {
+                bytes = String::from_utf8(bytes).unwrap().replace("Noto Sans", "A Font Nobody Has").into_bytes();
+            }
+            to.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            to.write_all(&bytes).unwrap();
+        }
+        to.finish().unwrap();
+        let slide = Deck::open(&without).unwrap().render(0, 540.0).unwrap();
+        let inked = (30..110).flat_map(|y| (48..912).map(move |x| (x, y))).filter(|(x, y)| slide.rgba[(y * slide.size[0] + x) * 4] < 0x80).count();
+        assert!(inked > 200, "the title is on the slide: {inked} pixels of it");
     }
 
     /// Shapes, a cropped picture and a slide that is one picture, drawn:

@@ -84,9 +84,6 @@ const COLOR_COMMANDS: [&str; 7] = ["color:0", "color:1", "color:2", "color:3", "
 const MD_HEADINGS: [(&str, &str); 6] =
     [("Heading 1", "md:heading-1"), ("Heading 2", "md:heading-2"), ("Heading 3", "md:heading-3"), ("Heading 4", "md:heading-4"), ("Heading 5", "md:heading-5"), ("Heading 6", "md:heading-6")];
 
-/// Families per submenu of the Font menu.
-const FAMILY_GROUP: usize = 24;
-
 /// A document read in: its text, runs, paragraphs, header and footer,
 /// and Wrap Lines.
 type Imported = (String, Vec<Run>, Vec<doc::Para>, Option<doc::Page>, bool);
@@ -255,6 +252,8 @@ enum After {
     Nothing,
     Close,
     Revert,
+    /// Its slides given in Viewer, from the one the caret is on.
+    Present,
     /// A row of act `.0`, round `.1`, of Save All: nothing follows it
     /// here, and no close takes its place (the act closes the window).
     Row(u64, u64),
@@ -1726,29 +1725,9 @@ fn families(mut font: Menu, app: &Common, d: &DocView, cur: &Style) -> Menu {
         font = font.item(f.to_string(), format!("family:{f}")).checked(cur.family == *f);
     }
     if !app.fonts.groups.is_empty() {
-        font = font.separator();
-        for group in &app.fonts.groups {
-            // (Made once, words shared: only the one where the selection
-            // starts is checked here.)
-            let mut group = group.clone();
-            if !cur.family.is_empty() {
-                for item in &mut group.items {
-                    if let MenuItem::Action(a) = item {
-                        a.checked = a.label == cur.family;
-                    }
-                }
-            }
-            font = font.submenu(group);
-        }
+        font = olo_kit::families::checking(font.separator(), &app.fonts.groups, Some(cur.family.as_str()).filter(|f| !f.is_empty()));
     }
     font
-}
-
-/// The Font menu's groups of `families` (alphabetical, a group's title
-/// its guide words), each family's item `family:` and its name.
-fn family_groups(families: &[String]) -> Vec<Menu> {
-    let chunks: Vec<&[String]> = families.chunks(FAMILY_GROUP).collect();
-    chunks.iter().zip(guide_words(&chunks)).map(|(chunk, title)| chunk.iter().fold(Menu::new(title), |group, f| group.item(f.clone(), format!("family:{f}")))).collect()
 }
 
 /// The tool bars: along the top, the file's and editing's commands and
@@ -1845,6 +1824,8 @@ fn doc_menus(app: &Common, d: &DocView, ink: olo_kit::Hsla) -> Vec<Menu> {
         .separator()
         .item("Print…", "print")
         .key("p")
+        .item("Present", "present")
+        .enabled(matches!(d.mode, Mode::Markdown(_)))
         .separator()
         .item("Import…", "import")
         .submenu(
@@ -2358,6 +2339,15 @@ impl View for DocView {
             .flex()
             .flex_col()
             .on_drop(cx.listener(|d: &mut DocView, paths: &ExternalPaths, cx| d.dropped(paths.paths().to_vec(), cx)))
+            // Present's other key: F5, as in Viewer.
+            .on_key_down(cx.listener(|d: &mut DocView, e: &KeyDownEvent, cx| {
+                if d.may_run("present") && olo_kit::keys::presses_another("present", &e.keystroke) {
+                    if !e.is_held {
+                        d.run("present", cx);
+                    }
+                    cx.stop_propagation();
+                }
+            }))
             .child(bar)
             .children(top)
             .child(
@@ -3598,7 +3588,7 @@ impl Hub {
         match *msg {
             ToHub::Fonts(fonts::Event::Families(f)) => {
                 let mut common = self.shared.common();
-                common.fonts.groups = family_groups(&f);
+                common.fonts.groups = olo_kit::families::menus(&f, "family:");
                 common.fonts.families = f;
                 drop(common);
                 self.tell_all(|| DocMsg::Again(false));
@@ -5687,6 +5677,11 @@ impl DocView {
     }
 
     fn finish(&mut self, after: After, cx: &mut Cx<Self>) {
+        // (The file is as it was last saved: a writer making another, a
+        // copy being exported, is no reason to wait.)
+        if after == After::Present && !self.writing() {
+            return self.present_now();
+        }
         // Never close or revert while a writer is running: Don't Save and a
         // confirmed Revert wait for its result, like closing does.
         if self.export_takes(after, true) || self.writer_takes(after) {
@@ -5705,6 +5700,19 @@ impl DocView {
                     self.load(p, cx);
                 }
             }
+            After::Present => self.present_now(),
+        }
+    }
+
+    /// Hands the file to Viewer to present, at the caret's line.
+    fn present_now(&self) {
+        let Some(path) = &self.path else { return };
+        let text = self.doc.text();
+        let caret = self.editor.caret().min(text.len());
+        let line = text.as_bytes()[..caret].iter().filter(|b| **b == b'\n').count() + 1;
+        let command = format!("olo-viewer --present --at-line {line} '{}'", path.to_string_lossy().replace('\'', "'\\''"));
+        if let Err(e) = olo_xdg::spawn_detached_app(&command, "olo.viewer") {
+            tracing::warn!("Viewer couldn't be started to present: {e}");
         }
     }
 
@@ -6147,9 +6155,9 @@ impl DocView {
             // (A row's write keeps its place: the act decides.)
             After::Close if matches!(follows, After::Row(..)) => {}
             After::Close => *follows = After::Close,
-            After::Revert => {
+            After::Revert | After::Present => {
                 if *follows == After::Nothing && self.path.as_ref() == Some(to) {
-                    *follows = After::Revert;
+                    *follows = after;
                 }
             }
         }
@@ -6177,6 +6185,7 @@ impl DocView {
             "save-as" => self.can_write(),
             "print" => !matches!(self.work, Work::Reading(_) | Work::Closing),
             "insert-picture" => self.editable() && self.mode.is_styled(),
+            "present" => matches!(self.mode, Mode::Markdown(_)),
             // The spelling menu's commands are about the word last
             // right-clicked, while it is still the text at its place.
             c if c.starts_with("spell:") => self.editable() && self.misspelled().is_some(),
@@ -6233,6 +6242,9 @@ impl DocView {
             }
             "margins" => self.open_margins(cx),
             "save" => self.save(None, After::Nothing, cx),
+            // (Saved first: Viewer shows the file, and follows it.)
+            "present" if self.doc.edited() || self.path.is_none() => self.save(None, After::Present, cx),
+            "present" => self.finish(After::Present, cx),
             "save-as" => self.ask_panel(Purpose::SaveAs(After::Nothing), cx),
             "close" => self.leave(After::Close, cx),
             "quit" => to_hub(ToHub::Quit),
@@ -6576,32 +6588,6 @@ fn picture_selected(doc: &Doc, sel: Range<usize>) -> Option<doc::Picture> {
 fn is_picture(p: &Path) -> bool {
     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "avif" | "jxl")
-}
-
-/// Titles for alphabetical groups of names, like a dictionary's guide
-/// words: each end is cut to the shortest prefix that tells it from the
-/// neighbouring group ("Jo – Noto Sans Ar").
-fn guide_words(chunks: &[&[String]]) -> Vec<String> {
-    fn lcp(a: &str, b: &str) -> usize {
-        a.chars().zip(b.chars()).take_while(|(x, y)| x.eq_ignore_ascii_case(y)).count()
-    }
-    fn cut(name: &str, other: Option<&str>) -> String {
-        let n = match other {
-            Some(o) => lcp(name, o) + 1,
-            // The outer ends just need their first word.
-            None => name.split(' ').next().map_or(0, |w| w.chars().count()),
-        };
-        name.chars().take(n.max(1)).collect::<String>().trim_end().to_owned()
-    }
-    (0..chunks.len())
-        .map(|i| {
-            let first = chunks[i].first().map(String::as_str).unwrap_or_default();
-            let last = chunks[i].last().map(String::as_str).unwrap_or_default();
-            let prev = i.checked_sub(1).and_then(|j| chunks[j].last()).map(String::as_str);
-            let next = chunks.get(i + 1).and_then(|c| c.first()).map(String::as_str);
-            format!("{} – {}", cut(first, prev), cut(last, next))
-        })
-        .collect()
 }
 
 const STATUS_H: f32 = SCROLL_BAR + 2.0;
@@ -11366,13 +11352,6 @@ mod tests {
         let mut c = Doc::new("Ab ab AB ab".into(), None);
         let (_, at) = replace_in(&mut c, &Search { case: true, ..search("ab", "x", true) }, 3..5, false).unwrap();
         assert_eq!((c.text(), at), ("Ab x AB x", 3..3));
-    }
-
-    #[test]
-    fn guide_words() {
-        let names: Vec<String> = ["Adwaita Sans", "Cantarell", "Jomolhari", "Noto Sans Arabic", "Noto Sans Bengali", "Z003"].map(String::from).to_vec();
-        let chunks: Vec<&[String]> = names.chunks(2).collect();
-        assert_eq!(super::guide_words(&chunks), ["Adwaita – C", "J – Noto Sans A", "Noto Sans B – Z003"]);
     }
 
     /// The question that keeps an old document's original carries the

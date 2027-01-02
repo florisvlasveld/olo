@@ -100,9 +100,12 @@ fn keep(dir: &std::path::Path, name: &str, n: usize, s: &Shown) -> Result<String
     std::fs::write(dir.join(format!("{name}-{n}.wav")), wav(&s.samples, 44_100)).map_err(|e| e.to_string())?;
     gaps.sort_by(f64::total_cmp);
     let keys = s.pictures.iter().filter(|p| p.0).count();
+    // (A window that changed size is sent at its new one from there on.)
+    let sizes: Vec<String> = s.configurations.iter().map(|(_, (w, h))| format!("{w}×{h}")).collect();
     Ok(format!(
-        "{} pictures ({keys} key frames) of {w}×{h}, {:.0} ms apart at the median, {} heartbeats, {:.1} s of sound, {} syncs; in {}",
+        "{} pictures ({keys} key frames) of {}, {:.0} ms apart at the median, {} heartbeats, {:.1} s of sound, {} syncs; in {}",
         s.pictures.len(),
+        sizes.join(", then "),
         gaps.get(gaps.len() / 2).copied().unwrap_or(0.0),
         s.heartbeats,
         s.samples.len() as f64 / 2.0 / 44_100.0,

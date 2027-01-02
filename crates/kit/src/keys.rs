@@ -220,6 +220,17 @@ pub fn pressed(s: &Shortcut, k: &Keystroke) -> bool {
     presses(k).iter().any(|p| p.presses(s))
 }
 
+/// Whether `k` is one of the profile's other keys for `command`, after
+/// its first (F5 for Viewer's Present, after ⌥⌘P). A menu bar takes only
+/// the first, which is the one it shows, so a window whose command has
+/// more asks here.
+pub fn presses_another(command: &str, k: &Keystroke) -> bool {
+    let Some(entry) = olo_protocol::app_keys::app_key(olo_kit_base::keys::app_id(), command) else { return false };
+    let p = profile();
+    let others = olo_protocol::shortcuts::working_keys(entry.id, &p).into_iter().skip(1);
+    others.filter_map(|keys| olo_kit_base::keys::app_side(&keys.single()?, p.command_key, false)).any(|s| pressed(&s, k))
+}
+
 /// A keystroke as shortcuts would have it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Press {

@@ -5,6 +5,7 @@
 //! pulldown-cmark.
 
 use std::{
+    collections::HashMap,
     fs::File,
     io::{BufRead, BufReader, Read},
     path::Path,
@@ -87,6 +88,13 @@ pub enum Block {
         image: Image,
         alt: String,
     },
+    /// A picture on a slide (`read_slides`): its file and its size in
+    /// pixels, decoded when its slide is about to show.
+    PictureFile {
+        path: std::path::PathBuf,
+        size: (u32, u32),
+        alt: String,
+    },
     Rule,
 }
 
@@ -123,7 +131,7 @@ pub(crate) fn markdown_while(path: &Path, cancel: &AtomicBool) -> Result<Update,
     Ok(Update::Body(Body::Rich { blocks, note: olo_kit_base::tr!("Markdown document").into() }))
 }
 
-fn read_text(path: &Path) -> Result<String, String> {
+pub(crate) fn read_text(path: &Path) -> Result<String, String> {
     let mut data = Vec::new();
     let (file, _) = open_regular_file(path)?;
     file.take(4 << 20).read_to_end(&mut data).map_err(|e| e.to_string())?;
@@ -134,10 +142,99 @@ pub fn parse_markdown(text: &str) -> Vec<Block> {
     parse_markdown_in(text, None)
 }
 
+/// A Markdown document as read: its blocks, and what the reading view
+/// leaves out of them.
+#[derive(Debug, Default, PartialEq)]
+pub struct Markdown {
+    /// Front matter's settings (`key: value` lines), in order.
+    pub front: Vec<(String, String)>,
+    pub blocks: Vec<Block>,
+    /// The line of the file each block starts on, from 1.
+    pub lines: Vec<usize>,
+    /// Its HTML comments, each with the line it starts on.
+    pub comments: Vec<(usize, String)>,
+    /// For slides: every picture on this computer it names, there or not,
+    /// and the size of each one that shows.
+    pub pictures: Pictures,
+}
+
+/// Pictures a deck names, by their files. No size: there is none to show.
+pub type Pictures = HashMap<std::path::PathBuf, Option<(u32, u32)>>;
+
+/// Where YAML front matter ends in `text`, if it starts with some: `---`
+/// alone on the first line, settings, then `---` or `...`. A first line
+/// that isn't a setting (a heading under a deck's opening rule) makes it
+/// none: the lines are the document's. `setting` reads a line.
+fn front_matter(text: &str, setting: fn(&str) -> Option<(&str, &str)>) -> Option<(&str, usize)> {
+    let start = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+    let mut lines = text[start..].split_inclusive('\n');
+    let first = lines.next()?;
+    if first.trim_end() != "---" {
+        return None;
+    }
+    let from = start + first.len();
+    let mut at = from;
+    let mut settings = false;
+    for line in lines {
+        if matches!(line.trim_end(), "---" | "...") {
+            return settings.then_some((&text[from..at], at + line.len()));
+        }
+        if !settings {
+            let t = line.trim_end();
+            if t.starts_with('#') && !t.starts_with("##") && t.contains(':') {
+                // (A YAML comment before the first setting.)
+            } else if setting(t).is_some() {
+                settings = true;
+            } else {
+                return None;
+            }
+        }
+        at += line.len();
+    }
+    None
+}
+
+/// A front matter line's `key: value`, its quotes taken off; None for one
+/// that is part of the value above it.
+fn setting(line: &str) -> Option<(&str, &str)> {
+    keyed(line, ":")
+}
+
+/// A page property as Logseq writes it, `key:: value`.
+fn property(line: &str) -> Option<(&str, &str)> {
+    keyed(line, "::")
+}
+
+fn either(line: &str) -> Option<(&str, &str)> {
+    setting(line).or_else(|| property(line))
+}
+
+/// The properties a page of Logseq's opens with, no `---` around them, and
+/// where they end.
+fn properties(text: &str) -> Option<(&str, usize)> {
+    let start = if text.starts_with('\u{feff}') { '\u{feff}'.len_utf8() } else { 0 };
+    let end = start + text[start..].split_inclusive('\n').take_while(|line| property(line.trim_end()).is_some()).map(str::len).sum::<usize>();
+    (end > start).then(|| (&text[start..end], end))
+}
+
+fn keyed<'a>(line: &'a str, colons: &str) -> Option<(&'a str, &'a str)> {
+    let (key, value) = line.split_once(colons)?;
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '.');
+    if key.is_empty() || !key.chars().all(word) || !(value.is_empty() || value.starts_with([' ', '\t'])) {
+        return None;
+    }
+    let value = value.trim();
+    let quoted = ['"', '\''].iter().find_map(|q| value.strip_prefix(*q).and_then(|v| v.split_once(*q)).map(|(v, _)| v));
+    Some((key, quoted.unwrap_or_else(|| value.split(" #").next().unwrap_or(value).trim_end())))
+}
+
 /// What a Markdown parse is in the middle of.
 #[derive(Default)]
 struct Md<'a> {
     blocks: Vec<Block>,
+    /// Where each block starts in the text, and the one being read.
+    starts: Vec<usize>,
+    at: usize,
     spans: Vec<Span>,
     style: Span,
     /// Open lists: the next number, if ordered.
@@ -150,14 +247,25 @@ struct Md<'a> {
     cell: Vec<Span>,
     /// An image's address and its alt text so far.
     image: Option<(String, String)>,
-    /// Inside an HTML comment (it may run over several events).
-    comment: bool,
+    /// Inside an HTML comment (it may run over several events): where it
+    /// starts and what it says so far.
+    comment: Option<(usize, String)>,
+    comments: Vec<(usize, String)>,
     /// Where the document is: its pictures are found from here.
     dir: Option<&'a Path>,
     pictures: usize,
+    /// Pictures stay files (`Block::PictureFile`), and what each was when
+    /// the document was last read.
+    files: Option<&'a Pictures>,
+    named: Pictures,
 }
 
 impl Md<'_> {
+    fn add(&mut self, block: Block) {
+        self.blocks.push(block);
+        self.starts.push(self.at);
+    }
+
     /// The text so far as a paragraph (or a list item's, or the rest of
     /// one).
     fn flush(&mut self) {
@@ -176,10 +284,11 @@ impl Md<'_> {
         if let Some(last) = s.last_mut() {
             last.text = last.text.trim_end().to_owned();
         }
-        self.blocks.push(match self.lists.len() {
+        let block = match self.lists.len() {
             0 => Block::Para(s),
             n => Block::Item(n as u8 - 1, self.mark.take().unwrap_or_default(), s),
-        });
+        };
+        self.add(block);
     }
 
     fn push(&mut self, text: &str) {
@@ -195,14 +304,28 @@ impl Md<'_> {
     /// An image ends: a picture of its own if it is beside the document
     /// and can be read, else its alt text, quietly.
     fn image(&mut self, url: &str, alt: String) {
-        if let Some(path) = self.dir.and_then(|d| local(d, url))
+        if let Some(before) = self.files {
+            if self.table.is_none()
+                && let Some(path) = self.dir.and_then(|d| local(d, url))
+            {
+                // (There but not to be read, as while another program
+                // writes it: it is as it was.)
+                let size = picture_size(&path).or_else(|| before.get(&path).copied().flatten().filter(|_| path.exists()));
+                self.named.insert(path.clone(), size);
+                if let Some(size) = size {
+                    self.flush();
+                    self.add(Block::PictureFile { path, size, alt });
+                    return;
+                }
+            }
+        } else if let Some(path) = self.dir.and_then(|d| local(d, url))
             && self.pictures < MAX_PICTURES
             && self.table.is_none()
             && let Some(image) = picture(&path)
         {
             self.pictures += 1;
             self.flush();
-            self.blocks.push(Block::Picture { image, alt });
+            self.add(Block::Picture { image, alt });
             return;
         }
         if !alt.trim().is_empty() {
@@ -211,18 +334,24 @@ impl Md<'_> {
         }
     }
 
-    /// Raw HTML: its text kept, tags and comments dropped; `<br>` breaks
-    /// the line and `<img>` is an image.
-    fn html(&mut self, html: &str) {
+    /// Raw HTML (at `at` in the text): its text kept, tags dropped,
+    /// comments kept apart; `<br>` breaks the line and `<img>` is an
+    /// image.
+    fn html(&mut self, html: &str, at: usize) {
         let mut rest = html;
         while !rest.is_empty() {
-            if self.comment {
+            if let Some((start, mut said)) = self.comment.take() {
                 match rest.find("-->") {
                     Some(i) => {
-                        self.comment = false;
+                        said.push_str(&rest[..i]);
+                        self.comments.push((start, said));
                         rest = &rest[i + 3..];
                     }
-                    None => return,
+                    None => {
+                        said.push_str(rest);
+                        self.comment = Some((start, said));
+                        return;
+                    }
                 }
                 continue;
             }
@@ -234,7 +363,7 @@ impl Md<'_> {
                     }
                     rest = &rest[i..];
                     if rest.starts_with("<!--") {
-                        self.comment = true;
+                        self.comment = Some((at + html.len() - rest.len(), String::new()));
                         rest = &rest[4..];
                         continue;
                     }
@@ -288,6 +417,41 @@ fn picture(path: &Path) -> Option<Image> {
     Some(super::load::color_image(img.to_rgba8()))
 }
 
+/// The size of the picture at `path` as it shows (turned as it says),
+/// from its head where the format has it there.
+fn picture_size(path: &Path) -> Option<(u32, u32)> {
+    use image::{ImageDecoder as _, metadata::Orientation};
+    let (file, _) = open_regular_file(path).ok()?;
+    let head = || {
+        let mut decoder = image::ImageReader::new(BufReader::new(file.try_clone().ok()?)).with_guessed_format().ok()?.into_decoder().ok()?;
+        let (w, h) = decoder.dimensions();
+        let turned = matches!(decoder.orientation().ok()?, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH);
+        Some(if turned { (h, w) } else { (w, h) })
+    };
+    let size = head().or_else(|| {
+        let file = open_regular_file(path).ok()?.0;
+        olo_images::open_file(&file, path).ok().map(|(img, _)| (img.width(), img.height()))
+    });
+    size.filter(|(w, h)| *w > 0 && *h > 0)
+}
+
+/// The picture at `path` for a page of a PDF: its file's bytes where a
+/// PDF takes them as they are, else as a PNG, turned as it shows.
+pub fn picture_to_print(path: &Path) -> Option<Vec<u8>> {
+    use image::ImageDecoder as _;
+    let file = open_regular_file(path).ok()?.0;
+    let reader = image::ImageReader::new(BufReader::new(file.try_clone().ok()?)).with_guessed_format().ok()?;
+    let plain = matches!(reader.format(), Some(image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::Gif | image::ImageFormat::WebP))
+        && reader.into_decoder().is_ok_and(|mut d| d.orientation().is_ok_and(|o| o == image::metadata::Orientation::NoTransforms));
+    if plain {
+        return std::fs::read(path).ok();
+    }
+    let (img, _) = olo_images::open_file(&file, path).ok()?;
+    let mut png = std::io::Cursor::new(Vec::new());
+    img.to_rgba8().write_to(&mut png, image::ImageFormat::Png).ok()?;
+    Some(png.into_inner())
+}
+
 /// An HTML tag's attribute (quoted either way, or bare).
 fn attribute(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_lowercase();
@@ -327,32 +491,50 @@ pub fn parse_markdown_in(text: &str, dir: Option<&Path>) -> Vec<Block> {
 }
 
 fn parse_markdown_while(text: &str, dir: Option<&Path>, cancel: &AtomicBool) -> Vec<Block> {
+    read(text, dir, None, cancel).blocks
+}
+
+/// `parse_markdown_in` for slides: what the reading view leaves out too
+/// (front matter, comments, each block's line), and pictures as files.
+/// `key:: value` is a setting here. The reading view shows such lines, as
+/// text they may be. A picture that can't be read just now is as it was
+/// `before`.
+pub fn read_slides(text: &str, dir: Option<&Path>, before: &Pictures) -> Markdown {
+    read(text, dir, Some(before), &AtomicBool::new(false))
+}
+
+fn read(text: &str, dir: Option<&Path>, files: Option<&Pictures>, cancel: &AtomicBool) -> Markdown {
     use pulldown_cmark::{BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-    let mut md = Md { dir, ..Default::default() };
+    // (Read here, not by the parser: it takes `---` and settings anywhere
+    // in a document for front matter, a slide of a deck among them.)
+    let found = if files.is_some() { front_matter(text, either).or_else(|| properties(text)) } else { front_matter(text, setting) };
+    let (front, body) = found.unwrap_or(("", 0));
+    let front = front.lines().filter_map(either).map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+    let mut md = Md { dir, files, ..Default::default() };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_SMART_PUNCTUATION | Options::ENABLE_GFM;
     if cancel.load(Ordering::Relaxed) {
-        return Vec::new();
+        return Markdown::default();
     }
-    for ev in Parser::new_ext(text, options) {
+    for (ev, range) in Parser::new_ext(&text[body..], options).into_offset_iter() {
         if cancel.load(Ordering::Relaxed) {
-            return Vec::new();
+            return Markdown::default();
+        }
+        // (What came before ends as this starts: it keeps its own place.)
+        if let Event::Start(Tag::Heading { .. } | Tag::List(_) | Tag::Item | Tag::BlockQuote(_) | Tag::CodeBlock(_) | Tag::Table(_) | Tag::Paragraph | Tag::HtmlBlock) | Event::Rule = &ev {
+            md.flush();
+            md.at = range.start;
         }
         match ev {
-            Event::Start(Tag::Heading { .. }) => md.flush(),
             Event::End(TagEnd::Heading(level)) => {
                 let s = std::mem::take(&mut md.spans);
-                md.blocks.push(Block::Heading(level as u8, s));
+                md.add(Block::Heading(level as u8, s));
             }
-            Event::Start(Tag::List(start)) => {
-                md.flush();
-                md.lists.push(start);
-            }
+            Event::Start(Tag::List(start)) => md.lists.push(start),
             Event::End(TagEnd::List(_)) => {
                 md.flush();
                 md.lists.pop();
             }
             Event::Start(Tag::Item) => {
-                md.flush();
                 md.mark = Some(match md.lists.last_mut() {
                     Some(Some(n)) => {
                         *n += 1;
@@ -364,9 +546,8 @@ fn parse_markdown_while(text: &str, dir: Option<&Path>, cancel: &AtomicBool) -> 
             Event::End(TagEnd::Item | TagEnd::Paragraph | TagEnd::HtmlBlock) => md.flush(),
             Event::TaskListMarker(done) => md.mark = Some(if done { "☑" } else { "☐" }.into()),
             Event::Start(Tag::BlockQuote(kind)) => {
-                md.flush();
                 md.quotes += 1;
-                md.blocks.push(Block::QuoteStart(kind.map(|k| match k {
+                md.add(Block::QuoteStart(kind.map(|k| match k {
                     BlockQuoteKind::Note => Callout::Note,
                     BlockQuoteKind::Tip => Callout::Tip,
                     BlockQuoteKind::Important => Callout::Important,
@@ -377,10 +558,9 @@ fn parse_markdown_while(text: &str, dir: Option<&Path>, cancel: &AtomicBool) -> 
             Event::End(TagEnd::BlockQuote(_)) => {
                 md.flush();
                 md.quotes = md.quotes.saturating_sub(1);
-                md.blocks.push(Block::QuoteEnd);
+                md.add(Block::QuoteEnd);
             }
             Event::Start(Tag::CodeBlock(kind)) => {
-                md.flush();
                 let lang = match kind {
                     CodeBlockKind::Fenced(info) => info.split([' ', ',', '{']).next().unwrap_or("").to_owned(),
                     CodeBlockKind::Indented => String::new(),
@@ -390,11 +570,11 @@ fn parse_markdown_while(text: &str, dir: Option<&Path>, cancel: &AtomicBool) -> 
             Event::End(TagEnd::CodeBlock) => {
                 if let Some((lang, c)) = md.code.take() {
                     let (lines, tokens) = super::text::fenced_while(&lang, c.trim_end_matches('\n'), cancel);
-                    md.blocks.push(Block::Code { lines, tokens, depth: md.lists.len() as u8 });
+                    let depth = md.lists.len() as u8;
+                    md.add(Block::Code { lines, tokens, depth });
                 }
             }
             Event::Start(Tag::Table(align)) => {
-                md.flush();
                 let align = align
                     .iter()
                     .map(|a| match a {
@@ -407,7 +587,7 @@ fn parse_markdown_while(text: &str, dir: Option<&Path>, cancel: &AtomicBool) -> 
             }
             Event::End(TagEnd::Table) => {
                 if let Some((align, rows)) = md.table.take() {
-                    md.blocks.push(Block::Table { align, rows });
+                    md.add(Block::Table { align, rows });
                 }
             }
             Event::Start(Tag::TableHead | Tag::TableRow) => {
@@ -453,18 +633,33 @@ fn parse_markdown_while(text: &str, dir: Option<&Path>, cancel: &AtomicBool) -> 
                     if md.table.is_some() { md.cell.push(span) } else { md.spans.push(span) }
                 }
             }
-            Event::InlineHtml(t) | Event::Html(t) => md.html(&t),
+            Event::InlineHtml(t) | Event::Html(t) => md.html(&t, range.start),
             Event::SoftBreak => md.push(" "),
             Event::HardBreak => md.push("\n"),
-            Event::Rule => {
-                md.flush();
-                md.blocks.push(Block::Rule);
-            }
+            Event::Rule => md.add(Block::Rule),
             _ => {}
         }
     }
     md.flush();
-    md.blocks
+    // (Offsets rise block by block and comment by comment, so each is
+    // counted on from the one before.)
+    let line_of = |offsets: &mut dyn Iterator<Item = usize>| {
+        let (mut line, mut upto) = (1, 0);
+        offsets
+            .map(|at| {
+                let at = at + body;
+                if at >= upto {
+                    line += text.as_bytes()[upto..at].iter().filter(|b| **b == b'\n').count();
+                    upto = at;
+                }
+                line
+            })
+            .collect::<Vec<usize>>()
+    };
+    let lines = line_of(&mut md.starts.iter().copied());
+    let comment_lines = line_of(&mut md.comments.iter().map(|c| c.0));
+    let comments = comment_lines.into_iter().zip(md.comments).map(|(line, (_, said))| (line, said)).collect();
+    Markdown { front, blocks: md.blocks, lines, comments, pictures: md.named }
 }
 
 // ---- Office documents -----------------------------------------------------

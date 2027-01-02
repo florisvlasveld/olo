@@ -6,6 +6,7 @@
 //! and video with a transport; fonts with samples set in them.
 
 mod rich;
+pub mod slides;
 mod table;
 
 use std::{
@@ -254,6 +255,8 @@ pub struct PreviewView {
     fullscreen: bool,
     active: bool,
     text_scroll: ScrollHandle,
+    /// Showing a document's pages one at a time (`show_one_page`): which.
+    one_page: Option<usize>,
     /// What has the keyboard when a field in the preview lets it go: the
     /// window's (`keyboard_home`).
     home: Option<FocusHandle>,
@@ -509,6 +512,7 @@ impl PreviewView {
             fullscreen: false,
             active: true,
             text_scroll: ScrollHandle::new(),
+            one_page: None,
             home: None,
             list: ListModel::new(false),
             sheet: 0,
@@ -1786,7 +1790,10 @@ impl View for PreviewView {
                 canvas(move |g, b| card(g, b, &item, None, spinning)).size_full().into_any_element()
             }
             (None, Some(Body::Image { .. })) => self.image.element(),
-            (None, Some(Body::Pages { every: true, .. })) => self.pages_view(cx),
+            (None, Some(Body::Pages { every: true, .. })) => match self.one_page {
+                Some(page) => self.one_page_view(page, cx),
+                None => self.pages_view(cx),
+            },
             (None, Some(Body::Pages { .. })) if self.first_page => self.image.element(),
             (None, Some(Body::Card { .. } | Body::Pages { .. })) => {
                 let item = self.item.clone();
@@ -1891,7 +1898,7 @@ impl PreviewView {
     /// device pixels, the half is for that).
     pub fn pages_shown(&self) -> Option<(usize, usize)> {
         let Some(Body::Pages { pages, every: true, .. }) = &self.body else { return None };
-        let at = self.page_row().map_or(0, |row| ((-f32::from(self.text_scroll.offset().y) + 0.5) / row).floor().max(0.0) as usize);
+        let at = self.one_page.unwrap_or_else(|| self.page_row().map_or(0, |row| ((-f32::from(self.text_scroll.offset().y) + 0.5) / row).floor().max(0.0) as usize));
         Some((pages.len(), at.min(pages.len().saturating_sub(1))))
     }
 
@@ -1910,10 +1917,70 @@ impl PreviewView {
 
     /// Scrolls to page `to` (the Viewer's Next Page and Previous Page).
     pub fn go_to_page(&mut self, to: usize, cx: &mut Cx<Self>) {
-        let (Some(Body::Pages { pages, every: true, .. }), Some(row)) = (&self.body, self.page_row()) else { return };
+        let Some(Body::Pages { pages, every: true, .. }) = &self.body else { return };
         let to = to.min(pages.len().saturating_sub(1));
+        if let Some(page) = &mut self.one_page {
+            *page = to;
+            cx.invalidate();
+            return;
+        }
+        let Some(row) = self.page_row() else { return };
         self.text_scroll.set_offset(cx, point(px(0.0), px(-(to as f32 * row))));
         cx.invalidate();
+    }
+
+    /// Shows a document's pages one at a time, whole and in the middle of
+    /// black, as a slide show does (Viewer's Full Screen and
+    /// Presentation), or one under another again, at the same page.
+    pub fn show_one_page(&mut self, on: bool, cx: &mut Cx<Self>) {
+        if on == self.one_page.is_some() {
+            return;
+        }
+        let at = self.pages_shown().map_or(0, |(_, at)| at);
+        self.one_page = on.then_some(at);
+        self.go_to_page(at, cx);
+        cx.invalidate();
+    }
+
+    /// Whether a document's pages show one at a time.
+    pub fn one_page(&self) -> bool {
+        self.one_page.is_some()
+    }
+
+    fn one_page_view(&mut self, i: usize, cx: &mut Cx<Self>) -> Element {
+        let Some(Body::Pages { pages, page_size, words, .. }) = &self.body else { return div().into_any_element() };
+        let (n, shape) = (pages.len(), (page_size.0.max(1.0), page_size.1.max(1.0)));
+        let made = self.pages.get(&i).map(|p| p.1.clone());
+        let words = words.get(i).cloned().unwrap_or_default();
+        let (seen, tell, generation) = (self.pages_seen.clone(), cx.messenger(), self.generation);
+        canvas(move |g, b| {
+            style::fill_rect(g, b, olo_kit::black());
+            let s = g.scale_factor();
+            let k = (f32::from(b.size.width) / shape.0).min(f32::from(b.size.height) / shape.1);
+            let to = |v: f32| (v * k * s).round().max(1.0);
+            let at = style::snap_centred(g, b.center(), to(shape.0) / s, to(shape.1) / s);
+            {
+                let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
+                let now = PagesSeen { first: i, last: i + 1, px: (to(shape.0) as u32, to(shape.1) as u32), ..*seen };
+                if *seen != now {
+                    *seen = now;
+                    tell.send(Msg::PagesInView(generation));
+                }
+            }
+            if let Some(image) = &made {
+                let _ = g.paint_image(at, olo_kit::Corners::default(), image.clone(), 0, false);
+            }
+            let name = if words.is_empty() { format!("Page {} of {n}", i + 1) } else { format!("Page {} of {n}: {words}", i + 1) };
+            agent::record(g, agent::Node { role: "Image", name: Some(name.into()), bounds: at, enabled: true, ..Default::default() });
+        })
+        .size_full()
+        .into_any_element()
+    }
+
+    /// Which block of a formatted document is at the top of what shows:
+    /// a heading in the upper half, else the one the top edge is in.
+    pub fn block_in_view(&self, cx: &WindowCx) -> usize {
+        self.rich.read(cx).block_in_view()
     }
 
     /// Every page, one under another, as wide as the view: those in view

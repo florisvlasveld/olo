@@ -12,9 +12,12 @@ path = "src/main.rs"
 olo-protocol.workspace = true
 olo-crash.workspace = true
 olo-kit.workspace = true
+olo-sync.workspace = true
 # A Save All export put under its name without replacing a file.
 olo-files.workspace = true
 olo-xdg.workspace = true
+olo-print.workspace = true
+olo-theme.workspace = true
 olo-preview = { workspace = true, features = ["kit"] }
 olo-video.workspace = true
 image = { version = "0.25", default-features = false }

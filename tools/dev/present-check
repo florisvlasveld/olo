@@ -1,0 +1,423 @@
+#!/usr/bin/python3
+"""Viewer's Present, given in a headless session with two displays: the
+slides on one, the notes on the other, and never the notes in the room.
+
+  present-check [talk | unattended] [--keep]
+
+Dev builds (`jato build -p app_server -p olo-session -p olo-viewer -p
+olo-styled-edit`). In a session of its own (a new name each run, a
+scratch home and talk under /var/tmp, removed after; --keep leaves both
+for a look), after each step the windows are read back. Neither part named: both, side by side.
+
+A talk:
+
+- the slides open full screen on the other display and the presenter view
+  on Viewer's own; a clicker's keys (Page Down, Page Up, a full stop, F5)
+  turn the slides, a number and Return goes to one, X swaps the displays;
+- the display says it is presenting (notifications keep quiet) and stays
+  awake, until the talk ends;
+- the file saved again is the slides shown, at the same slide;
+- a talk reloaded in place goes on at its slide, on its displays;
+- the room's display taken away leaves the slides alone on what is left,
+  and coming back it takes them again, however short it was away;
+- a font chosen in a talk is remembered for documents that name none;
+- a second document presented ends the first talk;
+- F5 in the document starts one, from Viewer and from StyledEdit, with a
+  Mac's keys too, where Present's first key is another;
+- a talk in windows, for a call, stays in them where they were put, when
+  it is reloaded and when a display comes or goes, and can fill the
+  displays and leave them again;
+- a document whose sections would all be on one slide asks first, and
+  where slides start can be chosen again during the talk;
+- a mirrored display asks first. Used as a separate display it mirrors
+  again when the talk ends, by Escape or by the document's window closing,
+  and Cancel starts nothing.
+
+An unattended talk, as on a sign, which nobody is there to help:
+
+- started before its file is there it waits, and shows once it is;
+- it asks nothing: not about sections on one slide (each starts one), nor
+  mirroring, nor a display that is new. No window but the slides opens;
+- the slides turn by themselves, start over after the last, and one with a
+  time of its own keeps it; saves meanwhile don't start its time again;
+- a picture written again shows as it is now, and one that comes later too;
+- keys that black out a talk or change its displays leave it as it is, and
+  Escape ends it;
+- it goes on after a reload in place, and on the display that is left;
+- chosen in the menu, where somebody is there, it asks how to go first.
+
+Exits 1 on a mismatch.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_loader("tsession", importlib.machinery.SourceFileLoader("tsession", os.path.join(HERE, "tsession")))
+ts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ts)
+
+PART = next((a for a in sys.argv[1:] if a in ("talk", "unattended")), None)
+NAME = f"present-check-{PART}-{os.getpid()}"
+DIR = f"/var/tmp/olo-present-check-{PART}-{os.getpid()}"
+HOME, TALK, OTHER, UNSPLIT, NAMED, NOTES = DIR + "/home", DIR + "/Talk.md", DIR + "/Other.md", DIR + "/Unsplit.md", DIR + "/Named.md", DIR + "/Notes.md"
+# The speaker's display (the one Viewer's window opens on: neither is a
+# laptop's own) and the room's.
+HERE_IS, ROOM = "HEADLESS-1", "HEADLESS-2"
+KEYS = {"escape": 1, "enter": 28, "x": 45, ".": 52, "f5": 63, "pageup": 104, "pagedown": 109, "3": 4, "b": 48}
+ONE_SLIDE = "# One\n\nBy someone\n\n## Two\n\n- a\n\n## Three\n\n- b\n"
+WORDS = "---\nslide-level: 2\n---\n# One\n\n<!-- Say hello -->\n\n## Two\n\n- a\n\n## Three\n\n- b\n\n## Four\n\n- c\n"
+OWN_FONT = "---\nbody-font: Noto Sans\n---\n" + ONE_SLIDE
+# Unattended: its sections are all on one slide, its third holds, and its
+# pictures come later.
+SIGN = "---\nadvance: 1\n---\n# Today\n\nIn the canteen\n\n## Soup\n\nLeek\n\n## Map\n\n<!-- advance: 600 -->\n\n![A map](map.png)\n"
+failed = []
+
+
+def run(*args):
+    return subprocess.run(["/usr/bin/python3", os.path.join(HERE, "tsession"), *args], capture_output=True, text=True)
+
+
+def ipc(request):
+    return ts.ipc(NAME, request) or {}
+
+
+def key(*names):
+    for name in names:
+        run("key", NAME, str(KEYS[name]))
+        time.sleep(0.15)
+
+
+def windows():
+    """The session's windows by title (none while it reloads)."""
+    try:
+        return {w["title"]: w for w in ipc({"type": "list_windows"}).get("windows", [])}
+    except (OSError, ValueError):
+        return {}
+
+
+def ask_viewer(request):
+    """Viewer's answer on its menus' socket, as an agent asks."""
+    import socket
+    pid = next((w["pid"] for w in windows().values() if w["app_id"] == "olo.viewer"), None)
+    if pid is None:
+        return {}
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(5)
+            s.connect(f"{ts.RUNTIME}/olo-menus-{pid}.sock")
+            s.sendall((json.dumps(request) + "\n").encode())
+            return json.loads(s.makefile().readline() or "{}")
+    except (OSError, ValueError):
+        return {}
+
+
+def slide():
+    """The slide shown, as the talk's window reads it out ("Slide 2 of 4: Two")."""
+    said = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            said.append(str(o.get("name") or o.get("value") or ""))
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    walk(ask_viewer({"tree": True}))
+    return next((s.split(":")[0] for s in said if s.startswith("Slide ") and " of " in s), None)
+
+
+def on(what, of="Talk.md"):
+    """The display a full screen window of the talk is on."""
+    w = windows().get(f"{what}: {of}")
+    return w["output"] if w and w.get("fullscreen") else None
+
+
+def places(of="Talk.md"):
+    return on("Slides", of), on("Presenter View", of)
+
+
+def framed(of="Talk.md"):
+    """Where the talk's windows are that don't fill a display."""
+    found = [windows().get(f"{what}: {of}") for what in ("Slides", "Presenter View")]
+    return [w["frame"] for w in found if w and not w.get("fullscreen")]
+
+
+def mirrored():
+    return next((o.get("mirror_of") for o in ipc({"type": "outputs"}).get("outputs", []) if o["name"] == ROOM), None)
+
+
+def awake():
+    return (ipc({"type": "power_status"}).get("status") or {}).get("app_inhibitors", 0)
+
+
+def presenting():
+    """What this display says is being presented."""
+    folder = os.path.join(ts.RUNTIME, "olo-state")
+    display = (run("env", NAME).stdout.split("WAYLAND_DISPLAY=")[1:] or [""])[0].split("\n")[0].strip("'\" ;")
+    try:
+        with open(os.path.join(folder, f"presenting-{display}.json")) as f:
+            return json.load(f)["title"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def configure(**config):
+    return ipc({"type": "configure_output", "name": ROOM, "config": config})
+
+
+def present(*args):
+    run("run", NAME, "olo-viewer", "--present", *args)
+
+
+def fonts(path):
+    """The title's and the text's font in the slides of `path`, as an agent reads them."""
+    viewer = os.path.join(ts.TARGET, ts.PROFILE, "olo-viewer")
+    said = subprocess.run([viewer, "--slides", path], env={**os.environ, **{k: str(v) for k, v in ts.client_env(NAME).items()}}, capture_output=True, text=True).stdout
+    deck = json.loads(said or "{}")
+    return deck.get("title_font"), deck.get("body_font")
+
+
+def check(what, now, wanted, seconds=8.0):
+    """Whether `now()` comes to be `wanted`."""
+    until = time.time() + seconds
+    while (got := now()) != wanted and time.time() < until:
+        time.sleep(0.1)
+    if got != wanted:
+        failed.append(what)
+    print(("ok   " if got == wanted else "FAIL ") + what + ("" if got == wanted else f": {got}, not {wanted}; {sorted(windows())}"), flush=True)
+
+
+def picture(colour, half=False):
+    """A picture of one colour put where the map is, or the first
+    half of its file, as while it is copied there."""
+    from PIL import Image
+    Image.new("RGB", (640, 360), colour).save(DIR + "/new.png")
+    if half:
+        os.truncate(DIR + "/new.png", os.path.getsize(DIR + "/new.png") // 2)
+    os.replace(DIR + "/new.png", DIR + "/map.png")
+
+
+def colour():
+    """What the display the slides are on shows in its middle, below any title."""
+    from PIL import Image
+    w = windows().get("Slides: Talk.md")
+    path = DIR + "/shot.png"
+    if w is None or run("shot", NAME, path, "--output", w["output"]).returncode:
+        return None
+    with Image.open(path) as shot:
+        return shot.convert("RGB").getpixel((shot.width // 2, shot.height * 3 // 5))
+
+
+def alone(of="Talk.md"):
+    """The display the slides are on, and whether they are all that opened."""
+    return on("Slides", of), not any(t.startswith("Presenter View") or t == "Present" for t in windows())
+
+
+def unattended():
+    os.makedirs(HOME)
+    started = run("start", NAME, "2560x1600,1920x1080", "--light", "--session", "--home", HOME)
+    if started.returncode:
+        sys.exit(started.stdout + started.stderr)
+    configure(mirror=HERE_IS)
+    check("the displays mirror", mirrored, HERE_IS)
+
+    present("--unattended", TALK)
+    check("no file yet: Viewer waits for it", lambda: list(windows()), ["Talk.md"])
+    run("reload", NAME)
+    check("and still does after a reload in place", lambda: list(windows()), ["Talk.md"], 30)
+    with open(TALK, "w") as f:
+        f.write(SIGN)
+    check("it is there: the slides alone, nothing asked", alone, (HERE_IS, True))
+    check("still mirrored: there are no notes to hide", mirrored, HERE_IS)
+    check("each section is a slide, and they turn by themselves", slide, "Slide 2 of 3")
+    check("the one with its own time comes last", slide, "Slide 3 of 3")
+    picture((200, 30, 30))
+    check("a picture that comes later shows", colour, (200, 30, 30))
+    picture((30, 160, 60))
+    check("one written again is shown as it is now", colour, (30, 160, 60))
+    key("b", ".", "x", "3", "enter")
+    check("a talk's other keys leave it as it is", lambda: (alone(), colour()), ((HERE_IS, True), (30, 160, 60)))
+    check("it says it presents, and stays awake", lambda: (presenting(), awake() > 0), ("Talk.md", True))
+
+    ask_viewer({"invoke": "turn-every:1"})
+    check("a time chosen for all: after the last, the first", slide, "Slide 1 of 3")
+    check("and round again", slide, "Slide 3 of 3")
+    # (Saved more often than a slide shows, as by a program that keeps it
+    # current.)
+    seen, until = set(), time.time() + 30
+    while len(seen) < 3 and time.time() < until:
+        os.utime(TALK)
+        with open(TALK, "a") as f:
+            f.write("\n")
+        seen.add(slide())
+        time.sleep(0.2)
+    check("saved all the time, they still turn", lambda: len(seen), 3)
+    ask_viewer({"invoke": "turn-every:auto"})
+    ask_viewer({"invoke": "go-to-slide:2"})
+    picture((40, 70, 210), half=True)
+    with open(TALK, "a") as f:
+        f.write("\n## More\n\n<!-- advance: 600 -->\n\n- b\n")
+    check("saved again: what is new is there", lambda: (slide() or "")[-4:], "of 4")
+    check("and it goes on by itself", slide, "Slide 3 of 4")
+    check("half of a picture is there: the one before still shows", colour, (30, 160, 60))
+    picture((40, 70, 210))
+    check("all of it", colour, (40, 70, 210))
+
+    run("reload", NAME)
+    check("reloaded in place, it goes on", lambda: (slide(), alone()), ("Slide 3 of 4", (HERE_IS, True)), 30)
+    configure(mirror="")
+    check("a display that is new: the slides go there, nothing asked", alone, (ROOM, True))
+    configure(enabled=False)
+    check("gone: they are on the one left", alone, (HERE_IS, True))
+    configure(enabled=True)
+    check("back: they are too", alone, (ROOM, True))
+    key("escape")
+    check("Escape ends it", lambda: (on("Slides"), presenting(), awake()), (None, None, 0))
+
+    ask_viewer({"invoke": "present-unattended"})
+    check("chosen in the menu, it asks how first", lambda: ("Present Unattended" in windows(), presenting()), (True, None))
+    key("escape")
+    check("Escape starts nothing", lambda: (list(windows()), presenting()), (["Talk.md"], None))
+    ask_viewer({"invoke": "present-unattended"})
+    check("asked again", lambda: "Present Unattended" in windows(), True)
+    key("enter")
+    check("Return presents: the slides alone", alone, (ROOM, True))
+
+
+def talk():
+    global HERE_IS, ROOM
+    os.makedirs(HOME)
+    for path, words in ((TALK, WORDS), (OTHER, WORDS), (UNSPLIT, ONE_SLIDE), (NAMED, OWN_FONT), (NOTES, WORDS)):
+        with open(path, "w") as f:
+            f.write(words)
+    started = run("start", NAME, "2560x1600,1920x1080", "--light", "--session", "--home", HOME)
+    if started.returncode:
+        sys.exit(started.stdout + started.stderr)
+
+    present(TALK)
+    check("Viewer opens the document", lambda: "Talk.md" in windows(), True)
+    if windows()["Talk.md"]["output"] == ROOM:
+        HERE_IS, ROOM = ROOM, HERE_IS
+    check("the slides are in the room and the notes with the speaker", places, (ROOM, HERE_IS))
+    check("the display says it is presenting", presenting, "Talk.md")
+    check("it stays awake", lambda: awake() > 0, True)
+    key("pagedown", "pagedown", "pageup")
+    check("a clicker turns the slides", slide, "Slide 2 of 4")
+    key(".", ".", "f5")
+    check("its other buttons leave the talk where it is", lambda: (slide(), places()), ("Slide 2 of 4", (ROOM, HERE_IS)))
+    key("3", "enter")
+    check("a number and Return goes to that slide", slide, "Slide 3 of 4")
+    key("x")
+    check("X swaps the displays", places, (HERE_IS, ROOM))
+    key("x")
+    check("and back", places, (ROOM, HERE_IS))
+
+    with open(TALK, "a") as f:
+        f.write("\n## Five\n\n- d\n")
+    check("the file saved again is what shows, at the same slide", slide, "Slide 3 of 5")
+
+    run("reload", NAME)
+    check("a talk reloaded in place goes on", lambda: (slide(), places()), ("Slide 3 of 5", (ROOM, HERE_IS)), 30)
+
+    configure(enabled=False)
+    check("the room's display gone: the slides alone, no notes", lambda: (places(), "Presenter View: Talk.md" in windows()), ((HERE_IS, None), False))
+    configure(enabled=True)
+    check("the room's display back: the slides on it again", places, (ROOM, HERE_IS))
+
+    configure(enabled=False)
+    configure(enabled=True)
+    # (The windows are right before the desktop has said anything, so
+    # there is nothing to wait for: this lets the change go by.)
+    time.sleep(1)
+    check("gone and back at once, as a cable does: both full screen", places, (ROOM, HERE_IS))
+
+    ask_viewer({"invoke": "title-font:Noto Sans Mono"})
+    check("a font chosen in the talk is for every document that names none", lambda: fonts(OTHER), ("Noto Sans Mono", None))
+    check("and not for one that does", lambda: fonts(NAMED), (None, "Noto Sans"))
+    check("the talk stays at its slide", slide, "Slide 3 of 5")
+
+    present(OTHER)
+    check("another talk takes its place", lambda: (places("Other.md"), places()), ((ROOM, HERE_IS), (None, None)))
+    key("escape")
+    check("Escape ends the talk", lambda: (places("Other.md"), presenting(), awake()), ((None, None), None, 0))
+    key("f5")
+    check("F5 in Viewer starts one", lambda: places("Other.md"), (ROOM, HERE_IS))
+    key("escape")
+    check("Escape ends it", lambda: places("Other.md"), (None, None))
+    run("run", NAME, "olo-styled-edit", NOTES)
+    check("StyledEdit opens a document", lambda: windows().get("Notes.md", {}).get("focused"), True)
+    key("f5")
+    check("F5 in StyledEdit starts one in Viewer", lambda: places("Notes.md"), (ROOM, HERE_IS))
+    key("escape")
+    check("Escape ends that one", lambda: places("Notes.md"), (None, None))
+
+    present(TALK, "--window")
+    check("in windows: both, and neither fills a display", lambda: (len(framed()), places()), (2, (None, None)))
+    key("pagedown")
+    # (Moved, so that where they opened isn't where they are found again.)
+    for of, x in (("Slides", 300), ("Presenter View", 80)):
+        w = windows()[f"{of}: Talk.md"]
+        ipc({"type": "place", "id": w["id"], "frame": {**w["frame"], "x": x, "y": 160}})
+    put = framed()
+    run("reload", NAME)
+    check("reloaded, they are where they were put", lambda: (slide(), framed()), ("Slide 2 of 5", put), 30)
+    configure(enabled=False)
+    check("a display gone: still two windows, nothing asked", lambda: (len(framed()), "Present" in windows()), (2, False))
+    configure(enabled=True)
+    ask_viewer({"invoke": "slides-in-window"})
+    check("chosen off, they fill the displays", places, (ROOM, HERE_IS))
+    ask_viewer({"invoke": "slides-in-window"})
+    check("and are windows again", lambda: (len(framed()), places()), (2, (None, None)))
+    key("escape")
+    check("Escape ends that talk too", lambda: (framed(), presenting()), ([], None))
+
+    present(UNSPLIT)
+    check("sections on one slide: asked first", lambda: "Present" in windows() and places("Unsplit.md") == (None, None), True)
+    key("enter")
+    check("a slide at each", lambda: (slide(), places("Unsplit.md")), ("Slide 1 of 3", (ROOM, HERE_IS)))
+    key("pagedown", "pagedown")
+    ask_viewer({"invoke": "new-slide-at:1"})
+    check("all on one again, chosen in the talk", slide, "Slide 1 of 1")
+    key("escape")
+
+    configure(mirror=HERE_IS)
+    check("the displays mirror", mirrored, HERE_IS)
+    present(TALK)
+    check("a mirrored display asks first", lambda: "Present" in windows() and places() == (None, None), True)
+    key("escape")
+    check("Cancel starts nothing", lambda: ("Present" in windows(), places(), mirrored()), (False, (None, None), HERE_IS))
+    present(TALK)
+    check("asked again", lambda: "Present" in windows(), True)
+    key("enter")
+    check("separate, the notes stay with the speaker", lambda: (places(), mirrored()), ((ROOM, HERE_IS), None))
+    key("escape")
+    check("it mirrors again when the talk ends", lambda: (places(), mirrored()), ((None, None), HERE_IS))
+    present(TALK)
+    check("once more", lambda: "Present" in windows(), True)
+    key("enter")
+    check("separate again", lambda: (places(), mirrored()), ((ROOM, HERE_IS), None))
+    ipc({"type": "close", "id": windows()["Talk.md"]["id"]})
+    check("the document's window closed ends the talk and mirrors again", lambda: (places(), mirrored(), presenting()), ((None, None), HERE_IS, None))
+
+
+if PART is None:
+    parts = [subprocess.Popen([sys.executable, os.path.abspath(__file__), part, *sys.argv[1:]]) for part in ("talk", "unattended")]
+    sys.exit(any([p.wait() for p in parts]))
+try:
+    {"talk": talk, "unattended": unattended}[PART]()
+finally:
+    if "--keep" in sys.argv:
+        print(f"left: tsession {NAME}, {DIR}")
+    else:
+        run("stop", NAME)
+        shutil.rmtree(DIR, ignore_errors=True)
+print(f"{PART}: {len(failed)} failed" if failed else f"{PART}: all ok")
+sys.exit(bool(failed))

@@ -25,6 +25,7 @@ pub mod media;
 pub mod opus;
 pub mod pdf;
 pub mod pptx;
+pub mod slides;
 pub mod stretch;
 pub mod table;
 pub mod text;

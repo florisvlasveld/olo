@@ -166,7 +166,7 @@ pub(crate) struct ParentClosed;
 
 impl OnDisplay {
     pub(crate) fn open_window(&mut self, id: WindowId, params: WindowParams, link: WindowLink) -> Result<crate::stage::Opened> {
-        let fullscreen = params.fullscreen;
+        let (fullscreen, on) = (params.fullscreen, params.fullscreen_on.clone());
         // (It follows the window it names as it opens, if any: the one it
         // was opened from, or the one with the keyboard for one opened on
         // its own. With no display server to name it to, the one it was
@@ -188,7 +188,7 @@ impl OnDisplay {
         // whole display as its first size. The spec said so and
         // nothing asked: Setup opened as a window.)
         if fullscreen {
-            window.toggle_fullscreen();
+            window.fill_display(on.as_deref());
         }
         let (stage, opened) = Stage::new(id, window, link);
         self.stages.insert(id, stage);

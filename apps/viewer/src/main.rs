@@ -16,6 +16,7 @@ mod pdfdoc;
 mod pdftext;
 mod pdfview;
 mod pdfwork;
+mod present;
 mod save_all;
 mod signature;
 mod video_edit;
@@ -200,6 +201,12 @@ pub(crate) enum DocMsg {
     EditVideo(EditRequest),
     /// The signatures changed.
     Signatures,
+    /// Give a talk from the file (`--present`).
+    Present(present::Start),
+    /// What a talk's workers say, with its number.
+    Talk(u64, present::Word),
+    /// The slides written as a PDF where asked, or why not.
+    SlidesWritten(present::Written),
     /// The file and any image data gathered for a drag.
     DragReady(Weak<()>, Option<olo_kit::OutgoingDrag>),
     /// The drag ended.
@@ -229,6 +236,10 @@ pub(crate) enum Purpose {
     Open,
     SaveAs,
     Export,
+    /// A Markdown document's slides, or its slides and notes, as a PDF.
+    Slides {
+        notes: bool,
+    },
 }
 
 /// Editing a picture: its steps, and the frame while cropping.
@@ -475,6 +486,12 @@ struct Doc {
     presenting: bool,
     /// The window's size before Presentation took it to its page's shape.
     before_presenting: Option<olo_kit::Size<Pixels>>,
+    /// The talk being given from the file (`present`), and what tells one
+    /// talk's workers from another's.
+    talk: Option<present::Talk>,
+    next_talk: u64,
+    /// The unattended talk to begin once the file is there and can be read.
+    waits_for_file: Option<present::Waiting>,
     /// The page a PDF opens on (the one it showed before an upgrade in
     /// place), for the first file this window loads.
     start_page: usize,
@@ -593,7 +610,7 @@ struct Saved {
 
 /// How a window was showing its file: a PDF's page, and Presentation
 /// (with the size its window had before, to go back to).
-#[derive(Serialize, Deserialize, Clone, Copy, Default)]
+#[derive(Serialize, Deserialize, Clone, Default)]
 struct Shown {
     #[serde(default)]
     page: usize,
@@ -609,6 +626,9 @@ struct Shown {
     size: Option<(f32, f32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     recording: Option<SavedRecording>,
+    /// The talk being given from it.
+    #[serde(default)]
+    talk: Option<present::Saved>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -786,6 +806,15 @@ impl Hub {
         self.open_file_as(path, edit.then_some(EditRequest::Video), speed, Shown::default());
     }
 
+    /// A talk from the file at `path`, as a command line asked for one.
+    fn give_talk(&self, path: &Path, start: Option<&present::Start>) {
+        if let Some(start) = start
+            && let Some(doc) = self.docs.iter().find(|d| d.path == path)
+        {
+            doc.window.messenger().send(DocMsg::Present(start.clone()));
+        }
+    }
+
     /// [`Self::open_file`], shown as it was (after an upgrade in place).
     fn open_file_as(&mut self, path: PathBuf, edit: Option<EditRequest>, speed: Option<f64>, shown: Shown) {
         self.open_file_at(path, edit, speed, shown, None);
@@ -887,7 +916,10 @@ impl Hub {
         }
         // `--edit`: a video opened in its editor (Screenshot's card's Edit).
         let edit = args.iter().any(|a| a == "--edit");
-        let mut files = args.iter().filter(|a| !a.starts_with("--")).map(|a| {
+        // `--present`: a talk given from it, from a slide and on a display
+        // if they are named.
+        let (files, present) = present::asked_for(args);
+        let mut files = files.into_iter().map(|a| {
             let p = PathBuf::from(a);
             match (p.is_absolute(), cwd) {
                 (false, Some(cwd)) => cwd.join(p),
@@ -903,7 +935,8 @@ impl Hub {
         };
         let mut rest = files.peekable();
         if rest.peek().is_none() && self.docs.is_empty() {
-            return self.open_file(first, edit, None);
+            self.open_file(first.clone(), edit, None);
+            return self.give_talk(&first, present.as_ref());
         }
         // Keep first-seen order for Save All. Quick Look names its
         // selection last, so reserve places from the end. A later launch
@@ -917,6 +950,7 @@ impl Hub {
         for path in &paths {
             if let Some(place) = places.remove(path) {
                 self.open_file_at(path.clone(), edit.then_some(EditRequest::Video), None, Shown::default(), place);
+                self.give_talk(path, present.as_ref());
             }
         }
     }
@@ -1023,6 +1057,9 @@ impl Doc {
             full_screen_request: None,
             presenting: shown.presenting,
             before_presenting: shown.before.map(|(w, h)| size(px(w.round()), px(h.round()))),
+            talk: None,
+            next_talk: 0,
+            waits_for_file: None,
             start_page: shown.page,
             load_id: 0,
             gamut: Gamut::Srgb,
@@ -1044,6 +1081,10 @@ impl Doc {
         doc.load(path, cx);
         // (Brought back at the size it had: not sized to its document.)
         doc.sized = shown.size.is_some();
+        // (And the talk given from it goes on, at its slide.)
+        if let Some(back) = shown.talk {
+            doc.present(present::Start { unattended: back.unattended, back: Some(back), ..Default::default() }, cx);
+        }
         doc
     }
 
@@ -1072,8 +1113,10 @@ impl Doc {
             self.recording = None;
             self.pending_edit = None;
             self.close_after_copy = false;
+            self.end_talk(cx);
         }
         self.path = path.clone();
+        self.talk_file_changed(cx);
         self.sized = false;
         self.edit = None;
         self.timeline_size = None;
@@ -1720,6 +1763,8 @@ impl Doc {
             }
             Purpose::SaveAs => ("Save As", FilePanel::save(dir, named(" copy", "pdf")).types(&["pdf"])),
             Purpose::Export => ("Export Flattened PDF", FilePanel::save(dir, named(" (flattened)", "pdf")).types(&["pdf"])),
+            Purpose::Slides { notes: false } => ("Export Slides as PDF", FilePanel::save(dir, format!("{stem}.pdf")).types(&["pdf"])),
+            Purpose::Slides { notes: true } => ("Export Slides and Notes as PDF", FilePanel::save(dir, format!("{stem} (notes).pdf")).types(&["pdf"])),
         };
         let (to, load, for_act) = (cx.messenger(), self.load_id, matches!(after, After::Act(_)));
         let panel = file_panel::show(title, panel, move |answer| match answer.result {
@@ -1763,6 +1808,7 @@ impl Doc {
             }
             Purpose::SaveAs => self.write(self.save_as(path), after, cx),
             Purpose::Export => self.write(SaveTarget::Flatten(path), after, cx),
+            Purpose::Slides { notes } => self.export_slides(path, notes, cx),
         }
     }
 
@@ -1955,6 +2001,10 @@ impl Doc {
             let dirty = editor.is_some_and(|e| e.dirty() && !e.saving);
             file = file.item("Save", "save").key("s").enabled(dirty).item("Save As…", "save-as").shift_key("s").item("Revert to Saved", "revert").enabled(dirty).separator();
         }
+        if self.path_presents() && self.presents(cx) {
+            let export = Menu::new("Export").item("Slides as PDF…", "export-slides").item("Slides and Notes as PDF…", "export-slides-notes");
+            file = file.submenu(export).separator();
+        }
         file = file.item(olo_kit::tracker::LABEL, olo_kit::tracker::COMMAND);
         // A film, on a television (Ben, 2026-11-12: "integrated airplay
         // from relevant app menus"): the receiver fetches and plays the
@@ -2071,8 +2121,21 @@ impl Doc {
                     .separator()
                     .item(if self.wants_full_screen(cx) { "Exit Full Screen" } else { "Enter Full Screen" }, "fullscreen")
                     .item("Presentation", "presentation")
-                    .checked(self.presenting),
+                    .checked(self.presenting)
             );
+            if let Some(view) = menus.pop() {
+                menus.push(self.present_items(view.separator(), cx));
+            }
+        }
+        // A Markdown document or a presentation: the ways to show it.
+        if let Content::Other(prev) = &self.content
+            && self.presents(cx)
+        {
+            let mut view = Menu::new("View");
+            if prev.read(cx).pages_shown().is_some() {
+                view = view.item(if self.wants_full_screen(cx) { "Exit Full Screen" } else { "Enter Full Screen" }, "fullscreen").item("Presentation", "presentation").checked(self.presenting).separator();
+            }
+            menus.push(self.present_items(view, cx));
         }
         let full_screen = if self.wants_full_screen(cx) { "Exit Full Screen" } else { "Enter Full Screen" };
         // A picture that can't be shown keeps a picture's menus, what can't
@@ -2259,6 +2322,9 @@ impl Doc {
             // A presentation's slides: its pages, one under another.
             go = go.separator().item("Previous Page", "prev-page").item("Next Page", "next-page").item("First Page", "first-page").item("Last Page", "last-page");
         }
+        if let Some(talk) = &self.talk {
+            go = present::go_items(go.separator(), &talk.show.borrow());
+        }
         menus.push(go);
         if let Some(v) = pdf
             && editable
@@ -2403,6 +2469,12 @@ impl Doc {
                 }
             }
             return to_hub(ToHub::Signatures);
+        }
+        if self.talk_command(command, cx) {
+            return;
+        }
+        if let "export-slides" | "export-slides-notes" = command {
+            return self.ask_panel(Purpose::Slides { notes: command == "export-slides-notes" }, cx);
         }
         if matches!(command, "trim" | "trim-cancel" | "trim-save") {
             return self.trim_command(command, cx);
@@ -2733,6 +2805,14 @@ impl Doc {
     }
 
     fn keys(&mut self, e: &KeyDownEvent, cx: &mut Cx<Self>) {
+        // A clicker's start button sends F5 whatever the keyboard.
+        if !self.shared.look && self.presents(cx) && olo_kit::keys::presses_another("present", &e.keystroke) {
+            if !e.is_held {
+                self.run("present", cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         if self.video_edit.is_some() && e.keystroke.modifiers.control && e.keystroke.modifiers.shift && Self::previous_video_redo(e) && self.command("redo", cx) {
             cx.stop_propagation();
             return;
@@ -2793,9 +2873,11 @@ impl Doc {
             cx.stop_propagation();
             return;
         }
-        // A picture, a video or a PDF: F full screen and back, P
-        // Presentation and back, Escape back from either.
-        if plain && matches!(&self.content, Content::Pdf(_)) || plain && matches!(&self.content, Content::Other(p) if p.read(cx).is_image() || p.read(cx).is_video()) {
+        // A picture, a video, a PDF or a presentation: F full screen and
+        // back, P Presentation and back, Escape back from either.
+        if plain && matches!(&self.content, Content::Pdf(_))
+            || plain && matches!(&self.content, Content::Other(p) if p.read(cx).is_image() || p.read(cx).is_video() || p.read(cx).pages_shown().is_some())
+        {
             let full = self.wants_full_screen(cx);
             // (P plays and pauses a video.)
             let p_free = !matches!(&self.content, Content::Other(p) if p.read(cx).is_video());
@@ -2820,6 +2902,26 @@ impl Doc {
             && (!plain || olo_protocol::shortcuts::assignable_alone(cx.physical_keycode().unwrap_or_else(|| olo_kit::keys::evdev(key))))
             && matches!(olo_kit::menu::shortcut_command(cx, &e.keystroke).as_deref(), Some("fullscreen" | "presentation"))
         {
+            cx.stop_propagation();
+            return;
+        }
+        // A document shown a page at a time (full screen, Presentation):
+        // every key a slide show takes turns its pages.
+        let paged = match &self.content {
+            Content::Pdf(v) => v.read(cx).show,
+            Content::Other(p) => p.read(cx).one_page(),
+            _ => false,
+        };
+        if paged && !(e.keystroke.modifiers.control || e.keystroke.modifiers.alt || e.keystroke.modifiers.platform) {
+            let back = e.keystroke.modifiers.shift;
+            match key {
+                "space" | "enter" if back => self.run("prev-page", cx),
+                "right" | "down" | "pagedown" | "space" | "enter" => self.run("next-page", cx),
+                "left" | "up" | "pageup" | "backspace" => self.run("prev-page", cx),
+                "home" => self.run("first-page", cx),
+                "end" => self.run("last-page", cx),
+                _ => return,
+            }
             cx.stop_propagation();
             return;
         }
@@ -2862,20 +2964,6 @@ impl Doc {
                     "space" | "p" if media => {
                         prev.update(cx, |p, cx| p.toggle_playback(cx));
                     }
-                    _ => return,
-                }
-                cx.stop_propagation();
-            }
-            // A PDF shown a page at a time (full screen, Presentation):
-            // every key a slide show takes turns its pages.
-            Content::Pdf(v) if v.read(cx).show && !(e.keystroke.modifiers.control || e.keystroke.modifiers.alt || e.keystroke.modifiers.platform) => {
-                let back = e.keystroke.modifiers.shift;
-                match key {
-                    "space" | "enter" if back => self.run("prev-page", cx),
-                    "right" | "down" | "pagedown" | "space" | "enter" => self.run("next-page", cx),
-                    "left" | "up" | "pageup" | "backspace" => self.run("prev-page", cx),
-                    "home" => self.run("first-page", cx),
-                    "end" => self.run("last-page", cx),
                     _ => return,
                 }
                 cx.stop_propagation();
@@ -3331,6 +3419,9 @@ impl View for Doc {
                     cx.invalidate();
                 }
             }
+            DocMsg::Present(start) => self.present(start, cx),
+            DocMsg::Talk(id, word) => self.talk_word(id, word, cx),
+            DocMsg::SlidesWritten(written) => self.slides_written(written, cx),
             DocMsg::Dragged => {}
         }
     }
@@ -3360,8 +3451,13 @@ impl View for Doc {
         true
     }
 
+    fn displays_changed(&mut self, cx: &mut Cx<Self>) {
+        self.talk_displays_changed(cx);
+    }
+
     fn window_closing(&mut self, cx: &mut Cx<Self>) {
         self.dragging = None;
+        self.end_talk(cx);
         self.retire_trim();
         self.retire_video_editor(cx);
         self.close_panels(cx);
@@ -3395,6 +3491,7 @@ impl View for Doc {
             presenting: self.presenting,
             before: self.before_presenting.map(|s| (f32::from(s.width), f32::from(s.height))),
             size: keep.map(|s| (f32::from(s.width), f32::from(s.height))),
+            talk: self.talk_saved(),
         };
         serde_json::to_string(&SavedDoc { file: self.path.clone(), speed, shown }).ok()
     }
@@ -3415,11 +3512,19 @@ impl View for Doc {
         }
         // (An edit undone leaves nothing unsaved either.)
         self.settled(cx);
-        // A playing video keeps the screen awake.
-        let playing = matches!(&self.content, Content::Other(p) if p.read(cx).playing_video());
-        if playing != self.awake {
-            self.awake = playing;
-            cx.set_keep_awake(playing);
+        // A presentation's slides are one at a time then too.
+        if let Content::Other(p) = &self.content
+            && p.read(cx).pages_shown().is_some()
+        {
+            p.update(cx, |p, cx| p.show_one_page(show, cx));
+        }
+        // A playing video keeps the screen awake, and so does a document
+        // shown a page at a time: the room looks at it, and nobody types.
+        let paged = show && (matches!(self.content, Content::Pdf(_)) || matches!(&self.content, Content::Other(p) if p.read(cx).pages_shown().is_some()));
+        let awake = paged || matches!(&self.content, Content::Other(p) if p.read(cx).playing_video());
+        if awake != self.awake {
+            self.awake = awake;
+            cx.set_keep_awake(awake);
         }
         if matches!(self.content, Content::Pdf(_)) {
             self.update_title(cx);
@@ -3760,6 +3865,28 @@ fn main() {
     let follow = look && args.iter().any(|a| a == "--follow");
     let view_only = look && args.iter().any(|a| a == "--view-only");
     let over = args.iter().find_map(|a| a.strip_prefix("--over=")).map(str::to_owned);
+    // `--slides FILE [--slide-level N]`: what a talk from it would show, as
+    // JSON, and no window.
+    if let [flag, file, rest @ ..] = &args[..]
+        && flag == "--slides"
+    {
+        let level = if let [flag, n] = rest
+            && flag == "--slide-level"
+        {
+            present::level(n)
+        } else {
+            None
+        };
+        olo_kit::set_standalone_text();
+        match present::json(Path::new(file), level) {
+            Ok(slides) => println!("{slides:#}"),
+            Err(why) => {
+                eprintln!("olo-viewer: {file}: {why}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if !look && instance::forward(APP_ID, &args) {
         return;
     }
@@ -3810,7 +3937,7 @@ fn main() {
                 return Some("{}".into());
             }
             let docs: Vec<SavedDoc> = windows.iter().filter_map(|s| serde_json::from_str(s).ok()).collect();
-            serde_json::to_string(&Saved { files: docs.iter().map(|d| d.file.clone()).collect(), speeds: docs.iter().map(|d| d.speed).collect(), shown: docs.iter().map(|d| d.shown).collect() }).ok()
+            serde_json::to_string(&Saved { files: docs.iter().map(|d| d.file.clone()).collect(), speeds: docs.iter().map(|d| d.speed).collect(), shown: docs.iter().map(|d| d.shown.clone()).collect() }).ok()
         });
         // Unsaved changes, or a save under way: the new version waits.
         let due = shared.clone();
@@ -3823,7 +3950,7 @@ fn main() {
         match restored {
             Some(saved) if !saved.files.is_empty() => {
                 for (k, f) in saved.files.into_iter().enumerate() {
-                    hub.open_file_as(f, None, saved.speeds.get(k).copied(), saved.shown.get(k).copied().unwrap_or_default());
+                    hub.open_file_as(f, None, saved.speeds.get(k).copied(), saved.shown.get(k).cloned().unwrap_or_default());
                 }
             }
             _ => hub.open_from_command_line(&args),

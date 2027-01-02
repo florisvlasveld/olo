@@ -3617,6 +3617,14 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for WaylandClientStatePtr {
 }
 
 impl WaylandClientStatePtr {
+    /// Olo: the output of this name, for a window to fill.
+    pub fn output_named(&self, name: &str) -> Option<wl_output::WlOutput> {
+        let client = self.0.upgrade()?;
+        let state = client.try_borrow().ok()?;
+        let (id, _) = state.outputs.iter().find(|(_, o)| o.name.as_deref() == Some(name))?;
+        state.wl_outputs.get(id).cloned()
+    }
+
     /// Olo: asks for an activation token for `surface` with the last
     /// press's serial; `done` gets it (on the main thread, later).
     /// Olo: `done` gets the handle of the window on `surface` once it's

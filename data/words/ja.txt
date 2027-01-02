@@ -1138,6 +1138,9 @@ Mac OS 9を手本にした、黒い輪郭と淡い紫がかったグレー。
 After Mac OS X’s Aqua: shinier and bluer, with soft outlines.
 Mac OS XのAquaを手本に、青と光沢を強調した柔らかな輪郭。
 
+After That
+その後
+
 After a minute
 1分後
 
@@ -2323,6 +2326,9 @@ rootとして（sudoで）
 As set now
 現在の設定
 
+As the File Says
+ファイルの指定どおり
+
 As the Mode
 モードに従う
 
@@ -2779,6 +2785,9 @@ Back to Conversations
 Back to Its Own Size
 元のサイズに戻す
 
+Back to Slides
+スライドに戻る
+
 Back to its own size
 元のサイズに戻す
 
@@ -3076,6 +3085,12 @@ Bigger text
 Black
 黒
 
+Black Screen
+黒い画面
+
+Black screen, white screen
+黒い画面、白い画面
+
 Blocked
 ブロック中
 
@@ -3261,6 +3276,9 @@ By
 
 By App
 アプリ別
+
+By Hand
+手動
 
 By a parent leaving
 親プロセスごとの残存数
@@ -5380,6 +5398,9 @@ Crop…
 Crypto Wallet
 暗号資産ウォレット
 
+Current Slide
+現在のスライド
+
 Current hardware state
 現在のハードウェア状態
 
@@ -5481,6 +5502,9 @@ Danish
 
 Dark
 ダーク
+
+Dark Slides
+暗いスライド
 
 Dart
 Dart
@@ -6229,6 +6253,9 @@ Display Panel
 Display {}: {}. Click to go to another display.
 ディスプレイ{}：{}。クリックすると別のディスプレイに移動します。
 
+Display:
+ディスプレイ:
+
 Displays
 ディスプレイ
 
@@ -6279,6 +6306,9 @@ Does “{}” show this number?
 
 Does “{}” show {}?
 「{}」に{}と表示されていますか？
+
+Doesn’t fit
+収まりません
 
 Doing
 進行中
@@ -6958,6 +6988,9 @@ End Vault Share
 End elevation for {} before elevating another run.
 別の実行の権限を昇格する前に、{}の昇格を終了してください。
 
+End the talk
+発表を終了
+
 Ended
 終了
 
@@ -7285,6 +7318,12 @@ other: {n}週間ごと
 Every {n} years
 other: {n}年ごと
 
+Every {} min
+{} 分ごと
+
+Every {} s
+{} 秒ごと
+
 Everyone
 全員
 
@@ -7368,6 +7407,12 @@ Export Flattened PDF
 
 Export Flattened PDF…
 レイヤーを統合したPDFを書き出す…
+
+Export Slides and Notes as PDF
+スライドとメモをPDFとして書き出す
+
+Export Slides as PDF
+スライドをPDFとして書き出す
 
 Export Video
 動画を書き出す
@@ -7801,8 +7846,14 @@ Firmware curve · {}
 First Page
 最初のページ
 
+First Slide
+最初のスライド
+
 First folder
 1番目のフォルダー
+
+First slide, last slide
+最初のスライド、最後のスライド
 
 First, as the main window
 先頭にメインウィンドウとして配置
@@ -7995,6 +8046,9 @@ For a Day
 
 For ever
 無期限
+
+For every document that names no font
+フォントの指定がないすべての文書に使います
 
 For finding out why
 原因を調べるため
@@ -8415,6 +8469,15 @@ Go to File or Folder…
 
 Go to Folder…
 フォルダーへ移動…
+
+Go to Slide
+スライドへ移動
+
+Go to slide 12
+スライド12へ移動
+
+Go to {}
+{}へ移動
 
 Go to:
 移動先:
@@ -8953,11 +9016,17 @@ Its menu needs you: slow response
 Keep Mine
 自分のを残す
 
+Keep Mirroring
+ミラーリングを続ける
+
 Keep less scrollback on this computer?
 このコンピューターのスクロール履歴を減らしますか？
 
 Keep less scrollback on {}?
 {} のスクロール履歴を減らしますか？
+
+Keep on One Slide
+1枚のスライドのままにする
 
 Keep {n} Lines
 other: {n}行を残す
@@ -8982,6 +9051,12 @@ Keyboard released
 
 Keys that type are kept for typing. Add {}, {} or {}.
 文字を入力するキーは入力専用です。{}、{}、{}のいずれかを加えてください。
+
+Larger Notes
+メモを大きく
+
+Last Slide
+最後のスライド
 
 Leftovers
 残りファイル
@@ -10327,6 +10402,9 @@ Let an app capture the keyboard?
 Let “{}” capture the keyboard?
 「{}」にキーボードのキャプチャを許可しますか？
 
+Light Slides
+明るいスライド
+
 Looking… ({})
 検索中… ({})
 
@@ -10363,6 +10441,9 @@ Mirror Preview
 Moving the Vault
 保管庫を移行中
 
+New Slide At
+新しいスライドの開始位置
+
 New items are shared with this project’s agents.
 新しい項目はプロジェクトのエージェントと共有されます。
 
@@ -10377,6 +10458,15 @@ Next New Reply
 
 Next Pin That Asks
 次の確認を求めるピン
+
+Next Slide
+次のスライド
+
+Next slide
+次のスライド
+
+Next, slide {}
+次、スライド{}
 
 No Camera
 カメラなし
@@ -10489,6 +10579,9 @@ Olo のカメラサービスが動作しています（olo-camera.service）。�
 Olo’s fan curve
 Olo のファン曲線
 
+Only the slides show. Press Escape to end the talk.
+スライドだけが表示されます。Escapeで発表を終了します。
+
 Open Page
 ページを開く
 
@@ -10506,6 +10599,30 @@ Opens in your browser
 
 Photo
 写真
+
+Present
+発表
+
+Present Unattended
+無人で発表
+
+Present Unattended…
+無人で発表…
+
+Present from Current Slide
+現在のスライドから発表
+
+Present in a Window
+ウィンドウで発表
+
+Presenter View: {}
+発表者ビュー：{}
+
+Previous Slide
+前のスライド
+
+Previous slide
+前のスライド
 
 Private Key
 秘密鍵
@@ -10567,6 +10684,12 @@ Replying to {}: {}
 Reported Conversation · {}
 報告された会話 · {}
 
+Reset Timer
+タイマーをリセット
+
+Reset the timer
+タイマーをリセット
+
 Resolve
 解決
 
@@ -10612,8 +10735,14 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 タブレットモードで自動的に回転
 
+Same as Text
+本文と同じ
+
 Saving which Chrome to start…
 起動するChromeの選択を保存しています…
+
+Scroll the notes
+メモをスクロール
 
 Scrollback on This Host
 このホストのスクロール履歴
@@ -10690,6 +10819,15 @@ Close:
 Show in {}
 {}で表示
 
+Show Slides On
+スライドの表示先
+
+Show Slides There
+そこにスライドを表示
+
+Show or hide these keys
+このキー一覧を表示または非表示
+
 Show the pin
 ピンを表示
 
@@ -10699,14 +10837,62 @@ other: ほか {n}件を表示
 Show {n} More Lines
 other: ほか {n}行を表示
 
+Slide {} doesn’t fit
+スライド{}は収まりません
+
+Slide {} of {}
+スライド{}／{}
+
+Slides and Notes as PDF…
+スライドとメモをPDFで…
+
+Slides as PDF…
+スライドをPDFで…
+
+Slides in a Window
+スライドをウィンドウに表示
+
+Slides: {}
+スライド：{}
+
+Smaller Notes
+メモを小さく
+
+Start Over After the Last Slide
+最後のスライドの後は最初に戻る
+
 Start Recording
 録画を開始
+
+Start a Slide at Each “{}”
+「{}」ごとにスライドを始める
+
+Start over after the last slide
+最後のスライドの後は最初に戻る
+
+Stop Presenting
+発表を終了
+
+Swap Displays
+ディスプレイを入れ替え
+
+Swap Slides and Presenter View
+スライドと発表者ビューを入れ替え
+
+Swap the slides and the presenter view
+スライドと発表者ビューを入れ替え
 
 Take Photo
 写真を撮る
 
+Talk Length
+発表時間
+
 Tapped alone:
 単独で押したとき:
+
+Text Font
+本文のフォント
 
 That camera isn’t connected.
 そのカメラは接続されていません。
@@ -10731,6 +10917,9 @@ The agent is no longer there.
 
 The camera stopped as the video started.
 ビデオの開始時にカメラが止まりました。
+
+The font “{}” isn’t installed.
+フォント「{}」はインストールされていません。
 
 The host answered something else.
 ホストは別のものを返しました。
@@ -10798,6 +10987,9 @@ The video couldn’t be started: {}
 The workspace pager appears when Deskbar is in a corner.
 デスクバーを画面の隅に置くと、ワークスペース一覧が表示されます。
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+「{1}」の「{0}」セクションはすべて1枚のスライドに入ります。新しいスライドを始めるのは「{2}」だけだからです。
+
 There isn’t enough USB bandwidth for {}.
 {}に必要なUSB帯域幅が足りません。
 
@@ -10807,14 +10999,44 @@ These keys can’t be changed. They open Olo Rescue whatever your settings are.
 These still work, so you can always get the keyboard back:
 次のキーは引き続き使えるので、いつでもキーボードを取り戻せます：
 
+This document has nothing in it to show.
+この書類には表示するものがありません。
+
+This file has no slides.
+このファイルにはスライドがありません。
+
+This is the last slide.
+これが最後のスライドです。
+
+This slide doesn’t fit. Its last lines are left out.
+このスライドは収まりません。最後の行は省かれています。
+
+This slide has animations. All of it shows at once.
+このスライドにはアニメーションがあります。すべて一度に表示されます。
+
+This slide has no notes.
+このスライドにはメモがありません。
+
 Timer
 タイマー
 
 Timer:
 タイマー:
 
+Title Font
+タイトルのフォント
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+常に「{}」でスライドを始めるには、文書のフロントマターに「slide-level: {}」と書きます。
+
 To comment on a pin, choose Comment… from the pin’s menu.
 ピンにコメントするには、ピンのメニューから「コメント…」を選びます。
+
+Turn Slides
+スライドの切り替え
+
+Turn slides:
+スライドの切り替え:
 
 Type the keys. Esc cancels.
 キーを押してください。Escでキャンセルします。
@@ -10831,6 +11053,12 @@ Update Olo on {} to see this item’s other fields here.
 Use Saved
 保存済みを使う
 
+Use Separate Displays
+別々のディスプレイとして使う
+
+Use “{}” as a Separate Display
+「{}」を別のディスプレイとして使う
+
 Vault Details
 保管庫の詳細
 
@@ -10846,6 +11074,9 @@ other: 中断された{n}件のダウンロードが残したものを削除し�
 Clean pacman’s package cache?
 pacmanのパッケージキャッシュを消去しますか？
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewerは発表の間だけこれを別のディスプレイとして使い、終わったら再びミラーリングできます。
+
 Websites
 Web サイト
 
@@ -10854,6 +11085,9 @@ While its window is in front, the keys you press go to it, so Olo’s shortcuts 
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 「{}」が前面にある間、押したキーはすべてそこに送られます。Olo のショートカットでアプリを切り替えたり画面をロックしたりできません。アプリを終了するまで続きます。
+
+White Screen
+白い画面
 
 Write a comment
 コメントを書く
@@ -10974,6 +11208,9 @@ there was no microphone
 
 Update the Service
 サービスを更新
+
+turns in {}
+{} 後に切り替え
 
 {n} Lines
 other: {n}行
@@ -11902,6 +12139,9 @@ Message from {} to {}
 {} is kept for “Release keyboard capture”. Choose other keys.
 {}は「キーボードのキャプチャを解除」専用です。別のキーを選んでください。
 
+{} over
+{}超過
+
 {} releases it
 {}で解除
 
@@ -11952,6 +12192,18 @@ Keep English (US)
 
 “{}” is still open on the host.
 「{}」はホストでまだ開いています。
+
+“{}” can’t be presented. {}
+「{}」を発表できません。{}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+「{}」が接続されました。スライドをそこに表示し、メモをこのディスプレイに表示しますか？
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+「{}」にはこのディスプレイと同じ画面が映っているため、聴衆にメモが見えてしまいます。
+
+“{}” shows this display’s picture, with your notes.
+「{}」にはこのディスプレイの画面がメモと一緒に映っています。
 
 “{}” uses these keys on this layout.
 この配列では「{}」がこのキーを使います。

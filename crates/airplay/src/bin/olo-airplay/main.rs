@@ -817,6 +817,7 @@ fn play_asked(args: &[String], film: Option<&Path>, tell: impl FnOnce(&str, &str
             rate: now.rate,
             as_of: airplay::now_ms(),
             started,
+            screen: None,
             live: false,
             source: None,
         };
@@ -1077,6 +1078,7 @@ mod tests {
             rate: 0.0,
             as_of: 1,
             started: 0,
+            screen: None,
             live: false,
             source: None,
         };

@@ -64,7 +64,16 @@ fn loader() -> &'static Mutex<mpsc::Sender<Job>> {
                     }
                 };
                 let img = if key.2 == 0 { make(&key.0, key.1) } else { make_fitted(&key.0, (key.1, key.2)) };
-                CACHE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(key.clone(), Slot::Ready(img));
+                {
+                    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                    let map = c.get_or_insert_with(HashMap::new);
+                    // (What the file held before is of no more use: one
+                    // written every minute would fill the memory.)
+                    if img.is_some() {
+                        map.retain(|k, slot| matches!(slot, Slot::Loading) || (&k.0, k.1, k.2) != (&key.0, key.1, key.2));
+                    }
+                    map.insert(key.clone(), Slot::Ready(img));
+                }
                 // What was drawn without it is drawn again, and what
                 // waits to hand it on is told.
                 olo_interface::all_windows(|cx| cx.repaint_unfinished());
@@ -134,7 +143,9 @@ pub fn thumbnail_soon(path: &Path, px: u32, again: impl FnOnce() + Send + 'stati
 /// resampled on its premultiplied colours (Lanczos made smaller,
 /// Catmull-Rom made bigger), so one with clear corners (a person's round
 /// picture) keeps clean edges. None while it's made (the drawing is made
-/// again when it has been), or if it isn't a picture that can be read.
+/// again when it has been), or if it isn't a picture that can be read. A
+/// file that was one, and is changed or being written, is drawn as it was
+/// until the new picture is ready.
 pub fn fitted(g: &mut Painter, path: &Path, place: (u32, u32)) -> Option<Arc<RenderImage>> {
     get(g, path, (place.0.max(1), place.1.max(1)))
 }
@@ -219,17 +230,20 @@ pub fn resampled_opaque(rgba: &[u8], from: (u32, u32), to: (u32, u32)) -> Option
 fn get(g: &mut Painter, path: &Path, (w, h): (u32, u32)) -> Option<Arc<RenderImage>> {
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     let key: Key = (path.to_owned(), w, h, mtime);
+    let was;
     {
         let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
         let map = c.get_or_insert_with(HashMap::new);
         match map.get(&key) {
-            Some(Slot::Ready(img)) => return img.clone(),
+            Some(Slot::Ready(Some(img))) => return Some(img.clone()),
+            Some(Slot::Ready(None)) => return before(map, &key),
             Some(Slot::Loading) => {
                 g.paint_unfinished();
-                return None;
+                return before(map, &key);
             }
             None => {}
         }
+        was = before(map, &key);
         // A few dozen kept: previews come a handful at a time.
         if map.len() > 64 {
             map.retain(|_, s| matches!(s, Slot::Loading));
@@ -238,7 +252,28 @@ fn get(g: &mut Painter, path: &Path, (w, h): (u32, u32)) -> Option<Arc<RenderIma
     }
     g.paint_unfinished();
     let _ = loader().lock().unwrap_or_else(|e| e.into_inner()).send(Job::File(key));
-    None
+    was
+}
+
+/// The picture `key`'s file held before it last changed, for the same
+/// place or one no bigger: what is drawn until the new one is made
+/// ([`fitted`]). None once the file is gone.
+fn before(map: &HashMap<Key, Slot>, key: &Key) -> Option<Arc<RenderImage>> {
+    let (path, w, h, now) = key;
+    if *h == 0 || now.is_none() {
+        return None;
+    }
+    map.iter()
+        .filter_map(|(k, slot)| match slot {
+            Slot::Ready(Some(img)) if k.0 == *path && k.2 != 0 && k.3 != *now => Some((k.3, img)),
+            _ => None,
+        })
+        .filter(|(_, img)| {
+            let size = img.size(0);
+            i32::from(size.width) as u32 <= *w && i32::from(size.height) as u32 <= *h
+        })
+        .max_by_key(|(at, img)| (*at, i32::from(img.size(0).width)))
+        .map(|(_, img)| img.clone())
 }
 
 /// A picture from pixels already as the Interface Kit draws them, BGRA

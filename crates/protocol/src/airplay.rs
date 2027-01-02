@@ -57,6 +57,10 @@ pub struct Playing {
     pub as_of: u64,
     /// When it was asked for, in seconds since the epoch.
     pub started: u64,
+    /// The receiver's screen in pixels, while a screen is shown there
+    /// live: what a window of that size loses nothing by.
+    #[serde(default)]
+    pub screen: Option<(u32, u32)>,
     /// A screen shown live (`olo-airplay show`), not a film: no place in
     /// it, nothing to seek.
     #[serde(default)]
@@ -567,6 +571,7 @@ mod tests {
             rate: 1.0,
             as_of: now_ms() - 5000,
             started: 0,
+            screen: None,
             live: false,
             source: None,
         };

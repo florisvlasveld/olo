@@ -2378,11 +2378,12 @@ pub struct ScreenNow {
 }
 
 impl ScreenNow {
-    /// The screen counts as shared while the portal shares any of it, and
+    /// The screen counts as shared while the portal shares any of it,
     /// while anything is shown live on an AirPlay receiver or a Chromecast
-    /// (Show on TV): a display shown on a room's TV has the banners in it.
-    /// As with the portal's shares, a window shown alone counts too. A film
-    /// played on a receiver doesn't.
+    /// (Show on TV): a display shown on a room's TV has the banners in it,
+    /// and while a talk is given from it (Viewer's Present), whose slides
+    /// are on a projector. As with the portal's shares, a window shown
+    /// alone counts too. A film played on a receiver doesn't.
     pub fn read(mut self) -> ScreenNow {
         let mut active = Vec::new();
         let mut alive = |pid| {
@@ -2404,6 +2405,7 @@ impl ScreenNow {
         for play in olo_protocol::airplay::all().into_iter().filter(|p| p.shares_desktop()) {
             self.shared |= alive(play.pid);
         }
+        self.shared |= olo_protocol::presenting::now().is_some_and(|talk| alive(talk.pid));
         if let Some(exits) = &self.exits {
             exits.owners.lock().unwrap().retain(|pid, _| active.contains(pid));
         }
@@ -2456,7 +2458,7 @@ pub type SharedScreen = Arc<Mutex<ScreenNow>>;
 
 struct ScreenWatch {
     watch: Option<Watch>,
-    paths: [std::path::PathBuf; 3],
+    paths: [std::path::PathBuf; 4],
     proxy: olo_kit::Proxy,
     current: SharedScreen,
     refresh: Arc<dyn Fn() + Send + Sync>,
@@ -2565,7 +2567,8 @@ fn watch_screen(screen: SharedScreen, proxy: olo_kit::Proxy, read: impl FnMut(Sc
         let now = read(previous);
         *screen.lock().unwrap() = now;
     });
-    let paths = [olo_protocol::sharing::SharingState::path(), olo_protocol::recording::path_for(&olo_protocol::recording::this_display()), olo_protocol::airplay::dir()];
+    let display = olo_protocol::recording::this_display();
+    let paths = [olo_protocol::sharing::SharingState::path(), olo_protocol::recording::path_for(&display), olo_protocol::airplay::dir(), olo_protocol::presenting::path_for(&display)];
     let mut screen = ScreenWatch { watch: None, paths, proxy, current, refresh, warned: false };
     screen.install();
     (screen.refresh)();
@@ -4438,7 +4441,8 @@ mod tests {
     const AS_A_PLAY: &str = "OLO_NOTIFICATIONS_TEST_AS_A_PLAY";
 
     /// A screen shown live on an AirPlay receiver quiets the banners as a
-    /// share does, and a film played there doesn't. A play counts only
+    /// share does, and so does a talk given from this one (Viewer's
+    /// Present); a film played on a receiver doesn't. A play counts only
     /// while the process it names is an `olo-airplay`, so the test runs
     /// again as one: started through a link of that name (a process is
     /// named after the path it was started by), in a runtime folder of
@@ -4461,10 +4465,16 @@ mod tests {
                 rate: 1.0,
                 as_of: 0,
                 started: 1,
+                screen: None,
                 live,
                 source: None,
             };
             assert!(!ScreenNow::default().read().shared, "nothing is shared or shown yet");
+            // A talk's slides are on a projector, for as long as it lasts.
+            olo_protocol::presenting::begin("Talk.md").expect("say a talk is under way");
+            assert!(ScreenNow::default().read().shared, "a talk given from this screen is");
+            olo_protocol::presenting::end();
+            assert!(!ScreenNow::default().read().shared, "a talk that is over isn't");
             play(false).write().expect("write the film's play");
             assert!(!ScreenNow::default().read().shared, "a film playing on a receiver isn't a share");
             let mut agent = serde_json::to_value(play(true)).unwrap();

@@ -24,11 +24,7 @@ pub struct Fonts {
 impl Fonts {
     pub fn start(text: Arc<TextSystem>, send: impl Fn(Event) + Send + 'static) -> Fonts {
         let _ = std::thread::Builder::new().name("fonts".into()).spawn(move || {
-            text.preload_system_fonts();
-            let mut families: Vec<String> = text.all_font_names().into_iter().filter(|n| !n.starts_with('.')).collect();
-            families.sort_by_key(|f| f.to_lowercase());
-            families.dedup();
-            send(Event::Families(families));
+            send(Event::Families(olo_kit::families::installed(&text)));
         });
         Fonts { families: Vec::new(), groups: Vec::new() }
     }

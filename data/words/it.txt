@@ -1143,6 +1143,9 @@ Ispirato a Mac OS 9: contorni neri e grigi dalle sfumature lilla.
 After Mac OS X’s Aqua: shinier and bluer, with soft outlines.
 Ispirato ad Aqua di Mac OS X: più lucido e più blu, con contorni morbidi.
 
+After That
+Poi
+
 After a minute
 Dopo un minuto
 
@@ -2332,6 +2335,9 @@ Come root, con sudo
 As set now
 Come impostato ora
 
+As the File Says
+Come dice il file
+
 As the Mode
 Come da modalità
 
@@ -2792,6 +2798,9 @@ Torna alle conversazioni
 Back to Its Own Size
 Torna alle sue dimensioni
 
+Back to Slides
+Torna alle diapositive
+
 Back to its own size
 Torna alle sue dimensioni
 
@@ -3092,6 +3101,12 @@ Testo più grande
 Black
 Nero
 
+Black Screen
+Schermo nero
+
+Black screen, white screen
+Schermo nero, schermo bianco
+
 Blocked
 Bloccato
 
@@ -3277,6 +3292,9 @@ Da
 
 By App
 Per app
+
+By Hand
+A mano
 
 By a parent leaving
 Per processo padre che termina
@@ -5422,6 +5440,9 @@ Ritaglia…
 Crypto Wallet
 Portafoglio crypto
 
+Current Slide
+Diapositiva attuale
+
 Current hardware state
 Stato attuale dell’hardware
 
@@ -5523,6 +5544,9 @@ Danese
 
 Dark
 Scuro
+
+Dark Slides
+Diapositive scure
 
 Dart
 Dart
@@ -6286,6 +6310,9 @@ Pannello dello schermo
 Display {}: {}. Click to go to another display.
 Schermo {}: {}. Fai clic per passare a un altro schermo.
 
+Display:
+Schermo:
+
 Displays
 Schermi
 
@@ -6337,6 +6364,9 @@ Su “{}” compare questo numero?
 
 Does “{}” show {}?
 “{}” mostra {}?
+
+Doesn’t fit
+Non ci sta
 
 Doing
 In corso
@@ -7017,6 +7047,9 @@ Fine condivisione cassaforte
 End elevation for {} before elevating another run.
 Termina l’elevazione di {} prima di elevarne un’altra.
 
+End the talk
+Termina la presentazione
+
 Ended
 Terminato
 
@@ -7350,6 +7383,12 @@ Every {n} years
 one: Ogni {n} anno
 other: Ogni {n} anni
 
+Every {} min
+Ogni {} min
+
+Every {} s
+Ogni {} s
+
 Everyone
 Tutti
 
@@ -7433,6 +7472,12 @@ Esporta PDF a livelli uniti
 
 Export Flattened PDF…
 Esporta PDF a livelli uniti…
+
+Export Slides and Notes as PDF
+Esporta diapositive e note come PDF
+
+Export Slides as PDF
+Esporta diapositive come PDF
 
 Export Video
 Esporta video
@@ -7869,8 +7914,14 @@ Curva del firmware · {}
 First Page
 Prima pagina
 
+First Slide
+Prima diapositiva
+
 First folder
 Prima cartella
+
+First slide, last slide
+Prima diapositiva, ultima diapositiva
 
 First, as the main window
 Per prima, come finestra principale
@@ -8063,6 +8114,9 @@ Per un giorno
 
 For ever
 Per sempre
+
+For every document that names no font
+Per ogni documento che non indica un carattere
 
 For finding out why
 Per individuare la causa
@@ -8483,6 +8537,15 @@ Vai a file o cartella…
 
 Go to Folder…
 Vai alla cartella…
+
+Go to Slide
+Vai alla diapositiva
+
+Go to slide 12
+Vai alla diapositiva 12
+
+Go to {}
+Vai a {}
 
 Go to:
 Vai a:
@@ -9021,11 +9084,17 @@ Il suo menu ha bisogno di te: risposta lenta
 Keep Mine
 Mantieni il mio
 
+Keep Mirroring
+Mantieni duplicazione
+
 Keep less scrollback on this computer?
 Tenere meno cronologia del terminale su questo computer?
 
 Keep less scrollback on {}?
 Tenere meno cronologia del terminale su {}?
+
+Keep on One Slide
+Tieni su una diapositiva
 
 Keep {n} Lines
 one: Tieni {n} riga
@@ -9051,6 +9120,12 @@ Tastiera rilasciata
 
 Keys that type are kept for typing. Add {}, {} or {}.
 I tasti che scrivono sono riservati alla scrittura. Aggiungi {}, {} o {}.
+
+Larger Notes
+Note più grandi
+
+Last Slide
+Ultima diapositiva
 
 Leftovers
 Residui
@@ -10409,6 +10484,9 @@ Consentire a un’app di catturare la tastiera?
 Let “{}” capture the keyboard?
 Consentire a “{}” di catturare la tastiera?
 
+Light Slides
+Diapositive chiare
+
 Looking… ({})
 Ricerca… ({})
 
@@ -10445,6 +10523,9 @@ Anteprima speculare
 Moving the Vault
 Spostamento della cassaforte
 
+New Slide At
+Nuova diapositiva a
+
 New items are shared with this project’s agents.
 I nuovi elementi sono condivisi con gli agenti del progetto.
 
@@ -10459,6 +10540,15 @@ Nuova risposta successiva
 
 Next Pin That Asks
 Pin successivo che chiede
+
+Next Slide
+Diapositiva successiva
+
+Next slide
+Diapositiva successiva
+
+Next, slide {}
+Poi, diapositiva {}
 
 No Camera
 Nessuna fotocamera
@@ -10571,6 +10661,9 @@ Il servizio fotocamera di Olo è attivo (olo-camera.service). Solo una pressione
 Olo’s fan curve
 Curva delle ventole di Olo
 
+Only the slides show. Press Escape to end the talk.
+Si vedono solo le diapositive. Premi Esc per terminare la presentazione.
+
 Open Page
 Apri pagina
 
@@ -10588,6 +10681,30 @@ Si apre nel browser
 
 Photo
 Foto
+
+Present
+Presenta
+
+Present Unattended
+Presenta senza operatore
+
+Present Unattended…
+Presenta senza operatore…
+
+Present from Current Slide
+Presenta dalla diapositiva attuale
+
+Present in a Window
+Presenta in una finestra
+
+Presenter View: {}
+Vista relatore: {}
+
+Previous Slide
+Diapositiva precedente
+
+Previous slide
+Diapositiva precedente
 
 Private Key
 Chiave privata
@@ -10649,6 +10766,12 @@ Risposta a {}: {}
 Reported Conversation · {}
 Conversazione segnalata · {}
 
+Reset Timer
+Azzera timer
+
+Reset the timer
+Azzera il timer
+
 Resolve
 Risolvi
 
@@ -10694,8 +10817,14 @@ Right ⌥ Option
 Rotate automatically in tablet mode
 Ruota automaticamente in modalità tablet
 
+Same as Text
+Come il testo
+
 Saving which Chrome to start…
 Salvataggio della scelta di Chrome…
+
+Scroll the notes
+Scorri le note
 
 Scrollback on This Host
 Cronologia del terminale su questo host
@@ -10774,6 +10903,15 @@ Chiudi:
 Show in {}
 Mostra in {}
 
+Show Slides On
+Mostra diapositive su
+
+Show Slides There
+Mostra lì le diapositive
+
+Show or hide these keys
+Mostra o nascondi questi tasti
+
 Show the pin
 Mostra il pin
 
@@ -10785,14 +10923,62 @@ Show {n} More Lines
 one: Mostra {n} altra riga
 other: Mostra altre {n} righe
 
+Slide {} doesn’t fit
+La diapositiva {} non ci sta
+
+Slide {} of {}
+Diapositiva {} di {}
+
+Slides and Notes as PDF…
+Diapositive e note come PDF…
+
+Slides as PDF…
+Diapositive come PDF…
+
+Slides in a Window
+Diapositive in una finestra
+
+Slides: {}
+Diapositive: {}
+
+Smaller Notes
+Note più piccole
+
+Start Over After the Last Slide
+Ricomincia dopo l’ultima diapositiva
+
 Start Recording
 Avvia registrazione
+
+Start a Slide at Each “{}”
+Inizia una diapositiva a ogni «{}»
+
+Start over after the last slide
+Ricomincia dopo l’ultima diapositiva
+
+Stop Presenting
+Interrompi presentazione
+
+Swap Displays
+Scambia schermi
+
+Swap Slides and Presenter View
+Scambia diapositive e vista relatore
+
+Swap the slides and the presenter view
+Scambia le diapositive e la vista relatore
 
 Take Photo
 Scatta foto
 
+Talk Length
+Durata della presentazione
+
 Tapped alone:
 Premuto da solo:
+
+Text Font
+Carattere del testo
 
 That camera isn’t connected.
 Quella fotocamera non è collegata.
@@ -10817,6 +11003,9 @@ L’agente non è più presente.
 
 The camera stopped as the video started.
 La fotocamera si è fermata all’inizio del video.
+
+The font “{}” isn’t installed.
+Il font «{}» non è installato.
 
 The host answered something else.
 L’host ha risposto qualcos’altro.
@@ -10884,6 +11073,9 @@ Impossibile avviare il video: {}
 The workspace pager appears when Deskbar is in a corner.
 Il selettore delle aree di lavoro appare quando Deskbar è in un angolo.
 
+The “{}” sections of “{}” are all on one slide, because only “{}” starts a new one.
+Le sezioni «{}» di «{}» sono tutte su una diapositiva, perché solo «{}» ne inizia una nuova.
+
 There isn’t enough USB bandwidth for {}.
 La larghezza di banda USB non basta per {}.
 
@@ -10893,14 +11085,44 @@ Questi tasti sono fissi. Aprono Olo Rescue qualunque siano le tue impostazioni.
 These still work, so you can always get the keyboard back:
 Questi tasti funzionano sempre, così puoi riprendere la tastiera quando vuoi:
 
+This document has nothing in it to show.
+Questo documento non contiene nulla da mostrare.
+
+This file has no slides.
+Questo file non contiene diapositive.
+
+This is the last slide.
+Questa è l’ultima diapositiva.
+
+This slide doesn’t fit. Its last lines are left out.
+Questa diapositiva non ci sta. Mancano le ultime righe.
+
+This slide has animations. All of it shows at once.
+Questa diapositiva ha animazioni. Appare tutto insieme.
+
+This slide has no notes.
+Questa diapositiva non ha note.
+
 Timer
 Autoscatto
 
 Timer:
 Autoscatto:
 
+Title Font
+Carattere dei titoli
+
+To always start one at “{}”, put “slide-level: {}” in the document’s front matter.
+Per iniziarne sempre una a «{}», metti «slide-level: {}» nell’intestazione del documento.
+
 To comment on a pin, choose Comment… from the pin’s menu.
 Per commentare un pin, scegli Commenta… dal menu del pin.
+
+Turn Slides
+Cambia diapositiva
+
+Turn slides:
+Cambia diapositiva:
 
 Type the keys. Esc cancels.
 Premi i tasti. Esc annulla.
@@ -10916,6 +11138,12 @@ Aggiorna Olo su {} per vedere qui gli altri campi di questo elemento.
 
 Use Saved
 Usa quello salvato
+
+Use Separate Displays
+Usa schermi separati
+
+Use “{}” as a Separate Display
+Usa “{}” come schermo separato
 
 Vault Details
 Dettagli della cassaforte
@@ -10933,6 +11161,9 @@ other: Verranno rimossi i file parziali di {n} download interrotti.
 Clean pacman’s package cache?
 Pulire la cache dei pacchetti di pacman?
 
+Viewer can use it as a separate display for this talk and mirror it again when the talk ends.
+Viewer può usarlo come schermo separato per questa presentazione e duplicarlo di nuovo alla fine.
+
 Websites
 Siti web
 
@@ -10941,6 +11172,9 @@ Quando la sua finestra è in primo piano, riceve i tasti che premi: le scorciato
 
 While “{}” is in front, the keys you press go to it, so Olo’s shortcuts won’t switch apps or lock the screen. This lasts until you quit the app.
 Quando “{}” è in primo piano, riceve i tasti che premi: le scorciatoie di Olo non cambiano app e non bloccano lo schermo. Dura finché non esci dall’app.
+
+White Screen
+Schermo bianco
 
 Write a comment
 Scrivi un commento
@@ -11061,6 +11295,9 @@ non c’era un microfono
 
 Update the Service
 Aggiorna il servizio
+
+turns in {}
+cambia tra {}
 
 {n} Lines
 one: {n} riga
@@ -12007,6 +12244,9 @@ Message from {} to {}
 {} is kept for “Release keyboard capture”. Choose other keys.
 {} è riservato a “Rilascia la tastiera”. Scegli altri tasti.
 
+{} over
+{} oltre
+
 {} releases it
 {} la rilascia
 
@@ -12057,6 +12297,18 @@ Le risposte di {} compaiono qui.
 
 “{}” is still open on the host.
 “{}” è ancora aperto sull’host.
+
+“{}” can’t be presented. {}
+Impossibile presentare “{}”. {}
+
+“{}” is connected. Show the slides on it, with your notes on this display?
+“{}” è collegato. Mostrare lì le diapositive, con le tue note su questo schermo?
+
+“{}” shows the same picture as this display, so the audience would see your notes.
+“{}” mostra la stessa immagine di questo schermo, quindi il pubblico vedrebbe le tue note.
+
+“{}” shows this display’s picture, with your notes.
+“{}” mostra l’immagine di questo schermo, con le tue note.
 
 “{}” uses these keys on this layout.
 “{}” usa questi tasti con questa disposizione.
