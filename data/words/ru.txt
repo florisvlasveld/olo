@@ -12832,6 +12832,9 @@ List
 List View
 Вид списком
 
+List running apps
+Показывать запущенные приложения
+
 List:
 Список:
 

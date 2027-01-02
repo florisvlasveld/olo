@@ -1,0 +1,26 @@
+diff --git a/apps/viewer/src/present/mod.rs b/apps/viewer/src/present/mod.rs
+index f20b92eba..131a15ee0 100644
+--- a/apps/viewer/src/present/mod.rs
++++ b/apps/viewer/src/present/mod.rs
+@@ -636,7 +636,7 @@ fn write_pdf(of: &Path, to: PathBuf, notes: bool, level: Option<u8>) -> Written
+         {
+             return Ok(Some((deck.level, sections)));
+         }
+-        crate::pdfwork::write_atomic(&to, &export::pdf(deck, notes)?).map_err(|e| e.to_string())?;
++        olo_preview::edit::publish_bytes(&export::pdf(deck, notes)?, &to, &olo_preview::edit::Put::Over, None).map_err(|e| e.to_string())?;
+         Ok(None)
+     });
+     Written { to, notes, end }
+diff --git a/apps/viewer/src/present/places.rs b/apps/viewer/src/present/places.rs
+index f3a6a7c21..15ae3a0d5 100644
+--- a/apps/viewer/src/present/places.rs
++++ b/apps/viewer/src/present/places.rs
+@@ -116,7 +116,7 @@ impl Displays {
+ /// `of`, or stand alone for an empty `of`.
+ pub fn mirror(name: &str, of: &str) {
+     let config = OutputConfig { mirror: Some(of.to_owned()), ..Default::default() };
+-    let asked = Client::connect().map_err(|e| e.to_string()).and_then(|mut c| c.request(&Request::ConfigureOutput { name: name.to_owned(), config }).map_err(|e| e.to_string()));
++    let asked = Client::connect().map_err(|e| e.to_string()).and_then(|mut c| c.request(&Request::ConfigureOutput { name: name.to_owned(), config, mode_preview: None }).map_err(|e| e.to_string()));
+     if let Err(e) = asked {
+         tracing::warn!("{name} couldn't be mirrored or taken out of mirroring: {e}");
+     }

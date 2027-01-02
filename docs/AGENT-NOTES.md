@@ -5934,6 +5934,19 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
 - Rustfmt without `--config skip_children=true` follows `mod` declarations and can leave another file changed and
   unstaged. Formatting `crates/protocol/src/lib.rs` also formatted
   `updates.rs` on this Mac.
+- On Floris's fork, format only the lines you changed. Some of
+  upstream's files have lines that aren't rustfmt-clean (31 in Deskbar's
+  main.rs; `crates/app_server/src/shell/mod.rs` and
+  `touch_input_tests.rs` on 2026-12-28), and formatting the whole file
+  rewrites them, which puts upstream's lines in the fork's diff. Run
+  `rustfmt --unstable-features --config skip_children=true --check FILE`
+  and apply only what falls in your own lines, or pass those lines with
+  `--file-lines`. Given one line of a doc comment alone, `--file-lines`
+  took its indent away (rustfmt 1.12.0-nightly 2026-11-13), so leave
+  comment and blank lines out of the ranges. A new file of your own can
+  be formatted whole. Until 2026-12-27 the fork's pre-commit hook did
+  this by itself. Upstream removed its hooks that day, and the fork's
+  change to the pre-commit hook went with them.
 - **The trackpad's y runs from its top edge (−7363) to its bottom
   (163)**, the M2 pads' way round: palms resting while typing (the
   pad's top corners) sat near −6900, a heel on the bottom edge near
@@ -5978,6 +5991,121 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   two headings.** Git joins `docs/journal/README.md` with no conflict,
   but `tools/journal.py check` then fails ("a day's heading twice"):
   `tools/journal.py redo` writes it again from `entries.json`.
+- **Cargo here keeps each unit's build under
+  `target/debug/build/PACKAGE/HASH/`** (its `fingerprint` and `out`),
+  and `target/debug` has no `deps` or `.fingerprint` folder. To see
+  whether a crate was checked again after an edit, compare that unit's
+  `out` files with the source's time. A `cargo check` of the Shelf after
+  an edit took under a second; it had been checked, not skipped.
+- **Two worktrees can't share a build folder** (`CARGO_BUILD_BUILD_DIR`;
+  cargo 1.102 nightly, 2026-12-23). A workspace crate gets the same unit
+  hash in every worktree, and its dep-info names its sources by relative
+  path. A build in one worktree therefore takes the unit another worktree
+  built whenever that unit is newer than its own sources, and its tests
+  run code from the other tree. Four builders shared the main checkout's
+  `target` for the second review of pull request #226 until one of them
+  saw it. Give each worktree a build folder of its own: a reflink copy
+  of `target/debug` (`cp -a --reflink=always`, which costs nothing
+  until written), then `git ls-files -z | xargs -0 touch` in the
+  worktree, so that no copied unit of a workspace crate is newer than
+  its sources. Afterwards, the workspace packages' folders in
+  `target/debug/build/` of the shared folder were removed, which left
+  the dependencies' units alone. Touching the main checkout's sources
+  instead would have made its release build stale as well.
+- **A pull request branch built from a copy of `local`'s `target` needs
+  `local`'s rustflags.** `compress-debug-sections` adds a linker flag to
+  `.cargo/config.toml` that `origin/main` doesn't have, and cargo counts
+  the rustflags in every unit's fingerprint. A branch from `origin/main`
+  therefore compiles everything again, down to libc. Give its build the
+  flags `local` has for this Mac, which then replace the ones in
+  `.cargo/config.toml`: `RUSTFLAGS='-Clink-arg=-fuse-ld=mold
+  -Clink-arg=-Wl,--threads=8
+  -Clink-arg=-Wl,--compress-debug-sections=zlib -Zthreads=8' cargo build
+  …`. On 2027-01-02 a build of `screen-key-repeat` reused the
+  third-party units that way. If `local`'s list has changed since, copy
+  it from there. Once upstream has the flag, the branches need nothing.
+- **Under Olo Agent Armada, test desktops go in the agent's own
+  folder:** `TSESSION_DIR=$TMPDIR/olo-dev tools/dev/tsession …` (the
+  sessions in `desks/`, their sockets in `run/`). The daemon's rules
+  keep an agent's files out of `/var/tmp`, which tsession uses by
+  default (Floris, 2026-12-11).
+- **This Mac's disk has little room for a release build** (75 GB,
+  about 8 GB free with `target/debug` gone; 2026-12-11). Cargo keeps a
+  unit it has superseded, so a release build after a rebase onto
+  upstream (the kits changed: every program again) holds the old build
+  and the new one at once. One such build filled the disk: rustc and
+  mold failed with ENOSPC, and olo-armadad died of SIGBUS, taking its
+  agents with it. Look at `df` first. After `cargo clean --release`
+  (8.4 GB), a release build of the 73 packages whose programs are
+  installed was 9.3 GB when done (it stopped at 8.1 GB with 61 of their
+  79 programs linked, and finished after 4.5 GB were freed).
+  `tools/dev/sweep-target --remove` removes the units cargo has
+  superseded (in each `target/PROFILE/build/PACKAGE/`, the `HASH`
+  folders written more than an hour before that package's newest, except
+  those `target/units-*.json` names as in use; until 2027-01-02 it went by
+  age alone and removed units the next build needed). Run
+  it after every large build or test run, and look at `df` before the
+  next (Floris, 2026-12-12: "We should remember to regularly free up
+  space on the disk again"). On 2026-12-12 a test build of `local`, whose
+  `compress-debug-sections` branch gives every unit a new hash, took the
+  disk from 8.6 GB free to 292 KB, and the sweep then freed 6.7 GB. The
+  sweep removes nothing while cargo builds into `debug` or `release`:
+  it takes cargo's lock files there and holds them while it removes. On
+  2026-12-19, before it did, a sweep ran during another session's clippy
+  run. It measured each package against the folders that build had just
+  written, so a folder the build was still using but hadn't written again
+  looked superseded. Stop a long build when the disk runs low, by
+  its process group. A
+  watchdog must watch the build's own process: `setsid CMD &` forks
+  when the shell's child leads its process group, so `$!` is a process
+  that has already exited, and a `kill -0 $!` loop ends at once while
+  the build goes on (it did).
+- **Deskbar's `drag_test::a_tip_waiting_as_a_drag_begins_never_opens`
+  fails here on upstream's own `main`** (345bf1e77, 2026-12-28), run
+  alone or with the other tests: no tip is shown after the 250 ms wait
+  (`assert!(bar.tip(WAIT).is_some())`, `drag_test.rs:356`). It fails
+  the same way on `local`, so it isn't one of the fork's merges. It
+  passed in the release test run of `local` at the 2026-12-29 sync
+  (fbd5eb604, `cargo test --release -j 3 -p olo-deskbar`). Why it
+  failed on this Mac hasn't been looked into yet.
+- **A release build here runs three jobs, not one for each core**
+  (2026-12-27). `.cargo/config.toml` gives every rustc `-Zthreads=8`,
+  and cargo starts as many at once as there are cores, 9 on this Mac. A
+  release build of `local` with Chrome open used up all 31 GB of memory:
+  the kernel's OOM killer ended 11 of Chrome's processes and the
+  `vea-mcp-http` service while the build went on. Build with three jobs,
+  at a lower priority and first in line for the OOM killer: `choom -n
+  1000 -- nice -n 10 cargo build --release -j 3 $(tools/dev/fork-sync
+  --packages)`. Run that way, the rest of the build (app_server and 25
+  programs, their dependencies already built) took 5 minutes and kept at
+  least 5.5 GB of memory free. Test what changed the same way, with
+  `cargo test --release -j 3 -p PKG`: it reuses the release build's
+  dependencies, where a test in the dev profile builds every dependency
+  again into `target/debug`.
+- **`du` and `sweep-target` say more than a delete frees here**
+  (2026-12-17). `/` is btrfs mounted `compress=zstd:1`, and both count
+  files at their size before compression: `sweep-target --remove`
+  reported 1.1 GB removed, and `df` rose by 0.2 GB. A build unit that
+  shares its blocks with a copy frees nothing until every copy goes, and
+  the session's upgrade installs each program as a reflink of the build
+  (`FICLONE`, `crates/session/src/upgrade.rs`). `compsize` would say
+  what a folder takes on disk, but it needs root here. Measure room with
+  `df`, before and after.
+- **`pkill -x NAME` reaches the person's own programs too.** It stops
+  every process of that name in the account, not only a test desktop's.
+  Stopping a test desktop's Preferences with `pkill -x olo-preferences`
+  closed two Preferences windows on Floris's desktop (2026-12-17). Stop
+  a test desktop's program by its PID instead: `pgrep -x NAME`, then
+  keep the ones whose `WAYLAND_DISPLAY` in `/proc/PID/environ` is the
+  test desktop's, or end the whole test desktop with `tsession stop`.
+- **Leave `extensions.worktreeConfig` on while a worktree has a
+  `config.worktree`.** `git sparse-checkout` in a worktree turns the
+  setting on and keeps that worktree's sparse rules in
+  `.git/worktrees/NAME/config.worktree`. On 2026-12-19 an agent turned
+  it off after removing its own sparse worktree, which hid another
+  session's sparse rules from git. It was back on within minutes, before
+  a checkout there could fill in the 3187 paths those rules leave out.
+  Look first: `ls .git/worktrees/*/config.worktree`.
 
 ## An ASUS ProArt PX13 under CachyOS (2026-12-11)
 
