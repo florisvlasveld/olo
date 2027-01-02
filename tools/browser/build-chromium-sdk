@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from urllib.request import urlopen
 
@@ -86,6 +87,50 @@ def unpack(archive, dest, *options):
     subprocess.run(["tar", "-xf", archive, "-C", dest, *options], check=True)
 
 
+def unpack_chromium(archive, src):
+    unpack(archive, src, "--strip-components=1")
+    # Chromium can ship a blank Clang stamp. Both targets use the Linux
+    # x64 host compiler. Leave any existing revision for GN to check.
+    llvm = src / "third_party/llvm-build/Release+Asserts"
+    stamp = llvm / "cr_build_revision"
+    if stamp.is_symlink() or (stamp.exists() and (not stamp.is_file() or stamp.stat().st_nlink != 1)):
+        raise SystemExit(f"Unexpected Clang stamp at {stamp}")
+    if stamp.exists() and stamp.read_bytes().strip():
+        return
+
+    # DEPS is part of the pinned source archive. Read its data without
+    # running it or unpacking a second copy of the compiler.
+    matches = re.findall(r"'object_name': 'Linux_x64/clang-(llvmorg-[a-zA-Z0-9.-]+)\.tar\.xz',\s*"
+                         r"'sha256sum': '([0-9a-f]{64})'", (src / "DEPS").read_text())
+    if len(matches) != 1:
+        raise SystemExit("Expected one Linux x64 Clang package in Chromium DEPS")
+    version, expected = matches[0]
+    bundle = llvm / f".Linux_x64_clang-{version}.tar.xz"
+    clang = llvm / "bin/clang"
+    if (bundle.is_symlink() or not bundle.is_file() or clang.is_symlink()
+            or not clang.is_file() or not os.access(clang, os.X_OK)):
+        raise SystemExit(f"Expected Chromium's Linux x64 Clang at {llvm}")
+    with bundle.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != expected:
+            raise SystemExit(f"Check Chromium's bundled Clang package at {bundle}")
+        f.seek(0)
+        compiler = revision = None
+        with tarfile.open(fileobj=f, mode="r|xz") as package:
+            for member in package:
+                if member.name == "bin/clang" and member.isfile():
+                    compiler = hashlib.file_digest(package.extractfile(member), "sha256").hexdigest()
+                if member.name == stamp.name and member.isfile():
+                    revision = package.extractfile(member).read(256)
+    if revision != (version + "\n").encode() or digest(clang) != compiler:
+        raise SystemExit("Chromium's Clang compiler or revision differs from its package")
+    with stamp.open("r+b" if stamp.exists() else "xb") as target:
+        if target.readable() and target.read().strip():
+            raise SystemExit(f"Clang stamp changed at {stamp}")
+        target.seek(0)
+        target.write(revision)
+        target.truncate()
+
+
 def prepare(work, src, arch, env):
     # The official archive includes the matching GN, Ninja, Clang, Rust,
     # sysroot and Node binaries. CEF also depends on Chromium's test fonts,
@@ -95,7 +140,7 @@ def prepare(work, src, arch, env):
     fonts = work / "fonts.archive"
     fetch(archive, f"{store}/chromium-browser-official/chromium-{CHROMIUM}.tar.xz", ARCHIVE)
     fetch(fonts, f"{store}/chromium-fonts/9c07d19d9c5ee1ff94f717e6fb17e0c8c354e6f9", FONTS)
-    unpack(archive, src, "--strip-components=1")
+    unpack_chromium(archive, src)
     unpack(fonts, src / "third_party/test_fonts/test_fonts")
     if arch == "arm64":
         sysroots = src / "build/linux/sysroot_scripts/sysroots.json"

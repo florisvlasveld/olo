@@ -1,15 +1,71 @@
 """Check native Browser requirements without a Ladybird build or a desktop."""
 
+import hashlib
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
 
 class NativeBuildTest(unittest.TestCase):
+    def test_chromium_restores_the_stamp_only_for_the_bundled_clang(self):
+        builder = Path(__file__).resolve().parents[1] / "browser/build-chromium-sdk"
+        unpack = runpy.run_path(builder)["unpack_chromium"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "chromium"
+            relative = Path("third_party/llvm-build/Release+Asserts")
+            llvm = source / relative
+            (llvm / "bin").mkdir(parents=True)
+            clang = llvm / "bin/clang"
+            clang.write_bytes(b"bundled compiler")
+            clang.chmod(0o755)
+            stamp = llvm / "cr_build_revision"
+            version = b"llvmorg-24-test-1\n"
+            bundle = llvm / ".Linux_x64_clang-llvmorg-24-test-1.tar.xz"
+            def package(revision):
+                stamp.write_bytes(revision)
+                with tarfile.open(bundle, "w:xz") as packed:
+                    packed.add(clang, "bin/clang")
+                    packed.add(stamp, stamp.name)
+                digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+                (source / "DEPS").write_text("'object_name': 'Linux_x64/clang-llvmorg-24-test-1.tar.xz',\n"
+                                             f"'sha256sum': '{digest}',\n")
+                stamp.unlink()
+
+            def install(case, *, refused=False):
+                archive = root / "src.tar.xz"
+                with tarfile.open(archive, "w:xz") as packed:
+                    packed.add(source, "chromium")
+                if refused:
+                    with self.assertRaises(SystemExit):
+                        unpack(archive, root / case)
+                else:
+                    unpack(archive, root / case)
+                return (root / case / relative / stamp.name).read_bytes()
+
+            package(version)
+            self.assertEqual(install("missing"), version)
+            stamp.write_bytes(b"\n")
+            self.assertEqual(install("blank"), version)
+            stamp.write_bytes(b"manual\n")
+            self.assertEqual(install("manual"), b"manual\n")
+            stamp.write_bytes(b"\n")
+            clang.write_bytes(b"another compiler")
+            self.assertEqual(install("different", refused=True), b"\n")
+            clang.write_bytes(b"bundled compiler")
+            with bundle.open("ab") as f:
+                f.write(b"changed")
+            self.assertEqual(install("unverified", refused=True), b"\n")
+            package(b"another revision\n")
+            stamp.write_bytes(b"\n")
+            self.assertEqual(install("wrong-revision", refused=True), b"\n")
+
     def test_native_builder_needs_the_linker_library_and_the_shader_compiler(self):
         builder = Path(__file__).resolve().parents[1] / "browser/build-engine"
         with tempfile.TemporaryDirectory() as directory:
