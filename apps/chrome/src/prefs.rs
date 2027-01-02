@@ -7,9 +7,11 @@
 //! Only once a profile, so a choice made afterwards in Chrome's settings
 //! stays: a `.olo-defaults` file in the profile marks it done. Only
 //! while Chrome isn't running (it writes its preferences back on exit).
-//! Olo's copy sets Chrome's password-saving defaults only where the
-//! profile has no value. The installed Chrome clears those defaults
-//! where the Preferences file still matches Olo's write.
+//! Where Olo Passwords works (Olo's own copy, and the Chrome installed on
+//! the computer once Olo Doctor has listed Olo Passwords for it), Olo
+//! turns Chrome's own password saving off, only where the profile has
+//! no value. A Chrome without Olo Passwords clears those defaults where
+//! the Preferences file still matches Olo's write.
 //!
 //! On an agent screen a profile starts ready to use: Chrome's first run
 //! behind it (its terms of service window and welcome pages, which an
@@ -34,6 +36,9 @@ const PASSWORD_DEFAULTS: &str = ".olo-password-defaults.json";
 const CREDENTIALS: &str = "credentials_enable_service";
 const PROFILE_MANAGER: &str = "password_manager_enabled";
 
+/// Who last set up a profile's password saving. (`InstalledChrome`: a
+/// Chrome without Olo Passwords, named for the installed one before
+/// Olo Doctor lists Olo Passwords for it. The name is in profiles.)
 #[derive(Deserialize, Serialize)]
 enum PasswordDefaults {
     InstalledChrome,
@@ -161,8 +166,11 @@ fn signin_off(prefs: &mut Value) -> bool {
 }
 
 /// Set up profiles before Chrome opens them. Agent Screens also skip
-/// Chrome's first run and turn off browser sign-in.
-pub fn apply(dir: &Path, ready: bool, own: bool) {
+/// Chrome's first run and turn off browser sign-in. `passwords`: Olo
+/// Passwords works in the Chrome that will open them (Olo's own copy, or
+/// the installed Chrome once Olo Doctor has listed it), so Chrome's own
+/// password saving is turned off.
+pub fn apply(dir: &Path, ready: bool, passwords: bool) {
     if running(dir) {
         return;
     }
@@ -173,19 +181,19 @@ pub fn apply(dir: &Path, ready: bool, own: bool) {
         eprintln!("olo-chrome: couldn't set up {}: {e}", dir.display());
     }
     for profile in profiles(dir) {
-        if let Err(e) = apply_to(&profile, ready, own) {
+        if let Err(e) = apply_to(&profile, ready, passwords) {
             eprintln!("olo-chrome: couldn't set up {}: {e}", profile.display());
         }
     }
 }
 
-fn apply_to(profile: &Path, ready: bool, own: bool) -> io::Result<()> {
+fn apply_to(profile: &Path, ready: bool, passwords: bool) -> io::Result<()> {
     use PasswordDefaults::{InstalledChrome, Olo};
     let first = !profile.join(MARK).exists();
     let record = profile.join(PASSWORD_DEFAULTS);
     let defaults = std::fs::read(&record).ok().and_then(|bytes| serde_json::from_slice::<PasswordDefaults>(&bytes).ok());
-    let add = own && (first || matches!(defaults, Some(InstalledChrome)));
-    let remove = !own && matches!(defaults, Some(Olo { .. }));
+    let add = passwords && (first || matches!(defaults, Some(InstalledChrome)));
+    let remove = !passwords && matches!(defaults, Some(Olo { .. }));
     if !(first || ready || add || remove) {
         return Ok(());
     }
@@ -208,7 +216,7 @@ fn apply_to(profile: &Path, ready: bool, own: bool) -> io::Result<()> {
     }
 
     let mut owned = None;
-    let mut switch_record = first.then_some(InstalledChrome).filter(|_| !own);
+    let mut switch_record = first.then_some(InstalledChrome).filter(|_| !passwords);
     if add {
         let credentials = set(&mut prefs, &[CREDENTIALS], json!(false));
         let profile_manager = set(&mut prefs, &["profile", PROFILE_MANAGER], json!(false));
