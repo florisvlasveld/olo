@@ -457,15 +457,18 @@ impl<BackendData: Backend + 'static> AnvilState<BackendData> {
                     }
                     // Of one size both ways (an alert): no zoom box on its
                     // tab (`Decoration::fixed`), as its sizes say now.
-                    let fixed = with_states(surface, |st| {
+                    // The edges outside its frame that resize it go by
+                    // the same sizes (`Decoration::margin`).
+                    let (fixed, margin) = with_states(surface, |st| {
                         let mut cached = st.cached_state.get::<SurfaceCachedState>();
                         let c = cached.current();
-                        one_size(c.min_size, c.max_size)
+                        (one_size(c.min_size, c.max_size), margin_edges(c.min_size, c.max_size))
                     });
                     if window.decoration().fixed != fixed {
                         window.decoration().fixed = fixed;
                         self.backend_data.wake(None);
                     }
+                    window.decoration().margin = margin;
                     self.place_on_content(surface, &window);
                     // Come on screen: if under the pointer, it has it
                     // (its cursor) without waiting for the pointer to move;
@@ -838,30 +841,64 @@ impl<BackendData: Backend> AnvilState<BackendData> {
     }
 
     /// The window under `pos` (global), front first, as
-    /// `Space::element_under` finds it (its bounding box, then its input
-    /// region, from where it's drawn), but not one kept to another display
-    /// (`WindowMeta::confined`) at a point outside that display.
+    /// `Space::element_under_within` finds it (its bounding box and the
+    /// resize margin around it, then its input region, from where it's
+    /// drawn), but not one kept to another display (`WindowMeta::confined`)
+    /// at a point outside that display. A window's resize margin gives
+    /// way to the frame or tab of a window behind it (`frame_under_margin`).
     pub fn window_under(&self, pos: impl Into<Point<f64, Logical>>) -> Option<(&WindowElement, Point<i32, Logical>)> {
+        use smithay::desktop::space::SpaceElement;
         let pos = pos.into();
         let elsewhere = |w: &WindowElement| w.kept_to().is_some_and(|c| !c.to_f64().contains(pos));
         // (Smithay's own, which reads each window's box from its list: the
         // window there unless it's kept to another display. Looked for one
         // by one instead, each window's box and place searched out, every
-        // move cost 0.4 µs more with six windows.)
-        let found = self.space.element_under(pos)?;
-        if !elsewhere(found.0) {
-            return Some(found);
+        // move cost 0.4 µs more with six windows.) A window's edge can be
+        // taken a little outside its box (`deco::RESIZE_MARGIN`), so each
+        // box is searched that much wider, and the window's input region
+        // says whether the point is its own (`Decoration::hit`).
+        let margin = olo_theme::deco::RESIZE_MARGIN;
+        let found = self.space.element_under_within(pos, margin)?;
+        let found = if !elsewhere(found.0) {
+            found
+        } else {
+            self.space.elements().rev().find_map(|w| {
+                if elsewhere(w) {
+                    return None;
+                }
+                if !grown(self.space.element_bbox(w)?, margin).to_f64().contains(pos) {
+                    return None;
+                }
+                let at = self.space.element_location(w)? - SpaceElement::geometry(w).loc;
+                SpaceElement::is_in_input_region(w, &(pos - at.to_f64())).then_some((w, at))
+            })?
+        };
+        if found.0.in_resize_margin(pos - found.1.to_f64()) {
+            return self.frame_under_margin(found.0, pos, elsewhere).or(Some(found));
         }
-        self.space.elements().rev().find_map(|w| {
-            if elsewhere(w) {
-                return None;
+        Some(found)
+    }
+
+    /// The window behind `front` whose frame or tab is drawn at `pos`,
+    /// which is in `front`'s resize margin. What is drawn there is that
+    /// window's, so a frame sitting within the margin of a window in front
+    /// (two tiles with no gap between them) can still be taken. None if a
+    /// window's content is there first: the margin takes the pointer from
+    /// content behind it.
+    fn frame_under_margin(&self, front: &WindowElement, pos: Point<f64, Logical>, elsewhere: impl Fn(&WindowElement) -> bool) -> Option<(&WindowElement, Point<i32, Logical>)> {
+        use smithay::desktop::space::SpaceElement;
+        for w in self.space.elements().rev().skip_while(|w| *w != front).skip(1) {
+            if elsewhere(w) || !self.space.element_bbox(w).is_some_and(|b| b.to_f64().contains(pos)) {
+                continue;
             }
-            if !self.space.element_bbox(w)?.to_f64().contains(pos) {
-                return None;
+            let at = self.space.element_location(w)? - SpaceElement::geometry(w).loc;
+            let local = pos - at.to_f64();
+            if !SpaceElement::is_in_input_region(w, &local) || w.in_resize_margin(local) {
+                continue;
             }
-            let at = self.space.element_location(w)? - smithay::desktop::space::SpaceElement::geometry(w).loc;
-            smithay::desktop::space::SpaceElement::is_in_input_region(w, &(pos - at.to_f64())).then_some((w, at))
-        })
+            return w.on_decoration(local).then_some((w, at));
+        }
+        None
     }
 
     /// A live toplevel, including a window parked or waiting for a
@@ -1081,6 +1118,25 @@ impl LayerShown {
 /// zoomed (`Decoration::fixed`).
 fn one_size(min: Size<i32, Logical>, max: Size<i32, Logical>) -> bool {
     max.w > 0 && max.h > 0 && min.w == max.w && min.h == max.h
+}
+
+/// The edges along which a window whose app gives it these least and
+/// most sizes can be resized (a most of 0 is none): left and right unless
+/// its width is fixed, top and bottom unless its height is.
+fn margin_edges(min: Size<i32, Logical>, max: Size<i32, Logical>) -> ResizeEdge {
+    let mut edges = ResizeEdge::NONE;
+    if max.w == 0 || max.w > min.w {
+        edges |= ResizeEdge::LEFT | ResizeEdge::RIGHT;
+    }
+    if max.h == 0 || max.h > min.h {
+        edges |= ResizeEdge::TOP | ResizeEdge::BOTTOM;
+    }
+    edges
+}
+
+/// `r` grown by `by` on every side.
+fn grown(r: Rectangle<i32, Logical>, by: i32) -> Rectangle<i32, Logical> {
+    Rectangle::new((r.loc.x - by, r.loc.y - by).into(), (r.size.w + 2 * by, r.size.h + 2 * by).into())
 }
 
 /// Whether a window's surface had a buffer at its last commit (`shown_transition`).

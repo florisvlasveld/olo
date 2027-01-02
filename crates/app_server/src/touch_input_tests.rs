@@ -1227,6 +1227,15 @@ impl Window {
         self.unmap(rig);
     }
 
+    /// Its app gives it one size, as an alert's does: `width` by `height`
+    /// at the least and at the most.
+    pub(super) fn fix_size(&mut self, rig: &mut Rig, width: i32, height: i32) {
+        self._toplevel.set_min_size(width, height);
+        self._toplevel.set_max_size(width, height);
+        self._surface.commit();
+        self.sync(rig);
+    }
+
     pub(super) fn resize(&mut self, rig: &mut Rig, width: i32, height: i32) {
         self._xdg.set_window_geometry(0, 0, width, height);
         self._surface.commit();

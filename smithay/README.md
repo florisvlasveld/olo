@@ -240,3 +240,8 @@ What Olo changed, so far (see "Every frame on time" in
   shares kept the old colors until the program next drew. The surface's
   render element takes its colors from `RendererSurfaceState`, which
   also keeps the damage.
+- `Space::element_under_within` finds the element under a point as
+  `element_under` does, after growing each element's bounding box by a
+  margin. app_server uses it so a window's edge can be taken a little
+  outside its frame (HACKING, "Resizing by a window's edge"). Growing
+  the box itself would also have changed the outputs the window is on.

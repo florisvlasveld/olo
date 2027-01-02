@@ -754,6 +754,11 @@ pub mod deco {
     pub const MAX_TAB_WIDTH: i32 = 240;
     /// Corner region (along each edge) that resizes diagonally.
     pub const CORNER: i32 = 22;
+    /// How far outside its frame a window's edge can still be taken to
+    /// resize it. Nothing is drawn there. With the frame's `BORDER`, the
+    /// edge is a band 10 points wide, half inside the window and half
+    /// outside.
+    pub const RESIZE_MARGIN: i32 = 5;
 }
 
 pub mod fonts {

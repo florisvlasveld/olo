@@ -90,6 +90,12 @@ pub struct Decoration {
     /// BeOS's B_NOT_ZOOMABLE). Kept from its sizes as it commits
     /// (`AnvilState::commit_inner`), apart from Focus's `zoomless`.
     pub fixed: bool,
+    /// The edges the margin outside its frame resizes (`RESIZE_MARGIN`):
+    /// those along which its app lets its size change. An alert has none,
+    /// so a click beside it reaches what is there, and a panel as tall as
+    /// what it shows has only its left and right. Kept from its sizes as
+    /// it commits, as `fixed` is (`margin_edges`).
+    pub margin: ResizeEdge,
     /// Behind another window of its group: only the tab shows, as when
     /// rolled up (`groups::mark_behind`).
     pub behind: bool,
@@ -474,6 +480,13 @@ pub fn content_offset() -> Point<i32, Logical> {
     (BORDER, TAB_HEIGHT + BORDER).into()
 }
 
+/// Whether element-local `p` is inside the outer line of the frame
+/// around `content`: on the frame or on the content within it.
+pub fn within_frame(content: Size<i32, Logical>, p: Point<f64, Logical>) -> bool {
+    let (x, y) = (p.x, p.y - TAB_HEIGHT as f64);
+    x >= 0.0 && y >= 0.0 && x < (content.w + 2 * BORDER) as f64 && y < (content.h + 2 * BORDER) as f64
+}
+
 /// Where a window with Olo's frame whose frame is `frame` (logical, from
 /// its display's top left) is drawn at `scale`, in device pixels: its
 /// left, top, right and bottom. Its border and its content round apart
@@ -501,6 +514,7 @@ impl Default for Decoration {
             rolled: false,
             zoomless: false,
             fixed: false,
+            margin: ResizeEdge::all(),
             behind: false,
             fronted: false,
             shown_front: false,
@@ -674,12 +688,16 @@ impl Decoration {
         (cut_short && space > 4).then(|| Rectangle::new((tab.x + tab.title_x(), 0).into(), (space, TAB_HEIGHT).into()))
     }
 
-    /// Classify an element-local point.
+    /// Classify an element-local point. A point up to `RESIZE_MARGIN`
+    /// outside the frame is on the edge beside it too, if the window can
+    /// be resized along that edge (`margin`). That keeps the edge in
+    /// reach when the pointer overshoots it outwards.
     pub fn hit(&mut self, title: &str, content: Size<i32, Logical>, p: Point<f64, Logical>) -> Part {
         let tab = self.tab_layout(title, content);
         let (w, h) = (content.w + 2 * BORDER, content.h + TAB_HEIGHT + 2 * BORDER);
         let contains = |r: Rectangle<i32, Logical>| r.to_f64().contains(p);
-        if (self.rolled || self.behind || self.docked) && p.y >= TAB_HEIGHT as f64 {
+        let tab_only = self.rolled || self.behind || self.docked;
+        if tab_only && p.y >= TAB_HEIGHT as f64 {
             return Part::None;
         }
         if p.y < TAB_HEIGHT as f64 {
@@ -691,22 +709,27 @@ impl Decoration {
                     return Part::None;
                 }
             }
-            if !contains(tab.rect()) {
+            if contains(tab.rect()) {
+                // Generous hit boxes: the full tab height around each box.
+                let grow = |r: Rectangle<i32, Logical>| Rectangle::<i32, Logical>::new((r.loc.x - 2, 0).into(), (r.size.w + 4, TAB_HEIGHT).into());
+                if contains(grow(tab.close_rect())) {
+                    return Part::Close;
+                }
+                if tab.zoom && contains(grow(tab.zoom_rect())) {
+                    return Part::Zoom;
+                }
+                return Part::Tab;
+            }
+            // Beside the tab, only the margin over the frame's top edge
+            // is the window's, and none of it when only the tab shows.
+            if tab_only {
                 return Part::None;
             }
-            // Generous hit boxes: the full tab height around each box.
-            let grow = |r: Rectangle<i32, Logical>| Rectangle::<i32, Logical>::new((r.loc.x - 2, 0).into(), (r.size.w + 4, TAB_HEIGHT).into());
-            if contains(grow(tab.close_rect())) {
-                return Part::Close;
-            }
-            if tab.zoom && contains(grow(tab.zoom_rect())) {
-                return Part::Zoom;
-            }
-            return Part::Tab;
         }
         let (x, y) = (p.x, p.y - TAB_HEIGHT as f64);
         let (fw, fh) = (w as f64, (h - TAB_HEIGHT) as f64);
-        if x < 0.0 || y < 0.0 || x >= fw || y >= fh {
+        let m = RESIZE_MARGIN as f64;
+        if x < -m || y < -m || x >= fw + m || y >= fh + m {
             return Part::None;
         }
         let b = BORDER as f64;
@@ -745,6 +768,15 @@ impl Decoration {
                 edges |= ResizeEdge::LEFT;
             } else if x >= fw - c {
                 edges |= ResizeEdge::RIGHT;
+            }
+        }
+        // In the margin, only the edges that resize the window. With none
+        // left, the point is not the window's, and a click there reaches
+        // whatever is behind it.
+        if x < 0.0 || y < 0.0 || x >= fw || y >= fh {
+            edges &= self.margin;
+            if edges.is_empty() {
+                return Part::None;
             }
         }
         Part::Frame(edges)

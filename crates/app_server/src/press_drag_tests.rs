@@ -5,7 +5,8 @@
 //! the press is still down. And the zoom it comes out of: however the
 //! glide into or out of it ends, its app is told it's resized no longer,
 //! is never given the zoom's size as its own, and is zoomed on the
-//! display it was gliding to.
+//! display it was gliding to. And a window's edge taken by a press just
+//! outside its frame.
 use super::touch_input_tests::{Touch, Window};
 use crate::{
     input_thread::{Button, Dev, Ev, Threaded, test_device, test_touch_device},
@@ -3701,5 +3702,76 @@ fn a_window_taken_from_the_screen_is_not_moved_or_resized_by_an_old_touch() {
             rig.up(&screen, Some(0));
             assert!(!began, "a {what} began on a window taken from the screen");
         }
+    });
+}
+
+#[test]
+fn a_press_just_outside_a_frame_takes_its_edge() {
+    isolated("input_handler::press_drag_tests::a_press_just_outside_a_frame_takes_its_edge", || {
+        use olo_theme::deco::RESIZE_MARGIN;
+        let mut rig = Rig::start();
+        let back = Window::framed(&mut rig, 0);
+        let (_back, behind) = placed(&mut rig, back, 0, Frame { x: 100, y: 60, width: 500, height: 400 });
+        let front = Window::framed(&mut rig, 2);
+        let (mut front, window) = placed(&mut rig, front, 2, Frame { x: 200, y: 120, width: 200, height: 150 });
+        assert_eq!(rig.state.space.elements().last(), Some(&window), "the second window is in front");
+        let at = frame(&rig, &window);
+        let y = f64::from(at.loc.y + at.size.h / 2);
+        let right = f64::from(at.loc.x + at.size.w);
+        let arrow = |rig: &Rig| matches!(rig.state.cursor_status, CursorImageStatus::Named(CursorIcon::Default));
+
+        // Overshot outwards, over the window behind: still the front
+        // window's right edge, which the press takes.
+        to(&mut rig, right + 3.0, y);
+        assert!(matches!(rig.state.cursor_status, CursorImageStatus::Named(CursorIcon::EResize)), "the edge's cursor: {:?}", rig.state.cursor_status);
+        button(&mut rig, BTN_LEFT, true);
+        rig.step();
+        let took = resizing_by_pointer(&rig);
+        button(&mut rig, BTN_LEFT, false);
+        assert!(took, "a press just outside the frame resizes the window");
+        assert_eq!(rig.state.space.elements().last(), Some(&window), "the window behind wasn't brought forward");
+
+        // Past the margin, the press is the window behind's.
+        to(&mut rig, right + f64::from(RESIZE_MARGIN) + 1.0, y);
+        assert!(arrow(&rig), "past the margin, the arrow: {:?}", rig.state.cursor_status);
+        button(&mut rig, BTN_LEFT, true);
+        rig.step();
+        let took = resizing_by_pointer(&rig);
+        button(&mut rig, BTN_LEFT, false);
+        assert!(!took, "a press past the margin resized the front window");
+        assert_eq!(rig.state.space.elements().last(), Some(&behind), "the press brought the window behind forward");
+
+        // The frame of a window behind, drawn within the front window's
+        // margin, is still that window's: its left edge, not the front
+        // window's right.
+        let beside = Window::framed(&mut rig, 3);
+        let (_beside, beside_window) = placed(&mut rig, beside, 3, Frame { x: at.loc.x + at.size.w + 2, y: at.loc.y, width: 120, height: at.size.h });
+        rig.state.focus_window(&window);
+        assert_eq!(rig.state.space.elements().last(), Some(&window), "the first window is in front of the third");
+        assert_eq!(frame(&rig, &beside_window).loc.x, at.loc.x + at.size.w + 2, "its frame starts 2 points past the front window's");
+        to(&mut rig, right + 3.0, y);
+        assert!(matches!(rig.state.cursor_status, CursorImageStatus::Named(CursorIcon::WResize)), "the frame behind's own edge: {:?}", rig.state.cursor_status);
+        button(&mut rig, BTN_LEFT, true);
+        rig.step();
+        let took = resizing_by_pointer(&rig);
+        button(&mut rig, BTN_LEFT, false);
+        assert!(took, "a press on the frame behind resizes its window");
+        assert_eq!(rig.state.space.elements().last(), Some(&beside_window), "the window whose frame it is came forward");
+        rig.request_ok(Request::Minimize { id: beside_window.id() });
+
+        // A window of one size has no edge outside its frame: a press
+        // there reaches the window behind it.
+        rig.state.focus_window(&window);
+        let content = window.content_size();
+        front.fix_size(&mut rig, content.w, content.h);
+        assert_eq!(frame(&rig, &window), at, "fixing its size left it where it was");
+        to(&mut rig, right + 3.0, y);
+        assert!(arrow(&rig), "beside a window of one size, the arrow: {:?}", rig.state.cursor_status);
+        button(&mut rig, BTN_LEFT, true);
+        rig.step();
+        let took = resizing_by_pointer(&rig);
+        button(&mut rig, BTN_LEFT, false);
+        assert!(!took, "a press beside a window of one size resized it");
+        assert_eq!(rig.state.space.elements().last(), Some(&behind), "the press beside it brought the window behind forward");
     });
 }

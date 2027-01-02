@@ -279,11 +279,33 @@ impl<E: SpaceElement + PartialEq> Space<E> {
     /// Note that [`SpaceElement::is_in_input_region`] expects the point
     /// to be relative to the elements origin.
     pub fn element_under<P: Into<Point<f64, Logical>>>(&self, point: P) -> Option<(&E, Point<i32, Logical>)> {
+        self.element_under_within(point, 0)
+    }
+
+    /// As [`Space::element_under`], with each element's bounding box grown
+    /// by `margin` on every side before the point is tested against it.
+    ///
+    /// An element can take the pointer a little outside its bounding box
+    /// this way (Olo: the resize margin around a window's frame) without
+    /// the box itself growing, which would also change the outputs the
+    /// element is on. Its input region still decides.
+    pub fn element_under_within<P: Into<Point<f64, Logical>>>(
+        &self,
+        point: P,
+        margin: i32,
+    ) -> Option<(&E, Point<i32, Logical>)> {
         let point = point.into();
         self.elements
             .iter()
             .rev()
-            .filter(|e| e.bbox().to_f64().contains(point))
+            .filter(|e| {
+                let bbox = e.bbox();
+                let grown = Rectangle::new(
+                    (bbox.loc.x - margin, bbox.loc.y - margin).into(),
+                    (bbox.size.w + 2 * margin, bbox.size.h + 2 * margin).into(),
+                );
+                grown.to_f64().contains(point)
+            })
             .find_map(|e| {
                 // we need to offset the point to the location where the surface is actually drawn
                 let render_location = e.render_location();

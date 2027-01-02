@@ -181,13 +181,25 @@ impl WindowElement {
         }
     }
 
-    fn on_decoration(&self, location: Point<f64, Logical>) -> bool {
+    pub(crate) fn on_decoration(&self, location: Point<f64, Logical>) -> bool {
         if !self.decorated() {
             return false;
         }
         let title = self.window_label();
         let content = self.content_size();
         self.decoration().is_on_decoration(&title, content, location)
+    }
+
+    /// Whether `location` (element-local) is in the resize margin outside
+    /// its frame (`deco::RESIZE_MARGIN`), not on its frame, tab or content.
+    /// (Asked at every move over a window: inside the frame's outer line,
+    /// the answer comes without the title being looked up.)
+    pub(crate) fn in_resize_margin(&self, location: Point<f64, Logical>) -> bool {
+        if !self.decorated() {
+            return false;
+        }
+        let content = self.content_size();
+        !deco::within_frame(content, location) && matches!(self.decoration().hit(&self.window_label(), content, location), deco::Part::Frame(_))
     }
 
     pub fn surface_under(&self, location: Point<f64, Logical>, window_type: WindowSurfaceType) -> Option<(PointerFocusTarget, Point<i32, Logical>)> {

@@ -18757,6 +18757,47 @@ menus (`team_menu`, `heading_menu`) have Show All and Hide All, Move ▸
 or Move All ▸, Show on TV ▸ and grouping, and Close All last.
 Items' keys stand in a straight column (`style::key_combo_column`).
 
+## Resizing by a window's edge (app_server shell/deco.rs, shell/mod.rs; Olo's smithay)
+
+A window's frame is 5 points wide (`deco::BORDER`), and the pointer can
+take its edge up to 5 points outside it as well (`deco::RESIZE_MARGIN`),
+where nothing is drawn. The edge is then a band 10 points wide that
+straddles the frame's outer line, so a pointer that overshoots outwards
+still lands on it. On the frame alone, 1 point too far reached the
+desktop or the window behind, and the cursor turned back into the arrow.
+The corners take 22 points along each edge (`deco::CORNER`), in the
+margin as on the frame.
+
+`Decoration::hit` classifies a point in the margin as the edge beside
+it, using the same rules as on the frame. Only the edges along which
+the window can be resized count there (`Decoration::margin`, kept from
+the app's least and most sizes at each commit by `margin_edges`). A
+window of one size, such as an alert, has no margin, and a panel as
+tall as what it shows has one only at its left and right, so a click
+beside either reaches what is behind it. Above the frame's top edge,
+the margin is beside the tab only. A window that shows only its tab
+(rolled up, behind others in its group, or being put in a group by hand)
+has none.
+
+The margin lies outside the window's bounding box (`bbox`). Growing the
+box would change the displays the window is on, because Smithay sends
+each surface an output enter and leave from it. `window_under` uses
+`Space::element_under_within` instead (Olo's smithay), which grows
+each box by the margin for the search alone and leaves the decision to
+the window's input region, as `element_under` does. The search still
+goes front to back in a single pass, so the margin of a window in front
+takes the pointer over the content of a window behind it. A right-click
+or a scroll there goes to the front window's edge too, which does
+nothing with either. The margin gives way to anything drawn, though: a
+point in it that is on the frame or tab of a window behind goes to that
+window (`frame_under_margin`, asked only for a point in a margin). Two
+tiles with no gap between them (“Between windows” at 0 pt, in
+Preferences ▸ Windows ▸ Spacing) each keep their own frame that way.
+At the default gap of 8 points, the margins meet in the gap without
+reaching either frame. Deskbar and the other layers above windows still
+come first. Held by
+`press_drag_tests::a_press_just_outside_a_frame_takes_its_edge`.
+
 ## Moving and resizing from inside a window (app_server input_handler.rs, shell/wm.rs)
 
 In Preferences ▸ Windows ▸ Dragging a Window, choose Off, Left Alt or
