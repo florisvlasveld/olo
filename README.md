@@ -33,6 +33,25 @@ Olo is a Wayland window server and more than two dozen native Rust apps built on
 The last five releases, newest first. See [GitHub Releases](https://github.com/benmyles/olo/releases) for full notes and older builds.
 
 <!-- visual-changelog:start -->
+<!-- release:start {"tag": "v2027.01.02", "date": "2027-01-02", "title": "Try a change to an OTalk app before you accept it"} -->
+### `v2027.01.02` (2027-01-02)
+
+Desktop commands such as `xdg-open` and `notify-send` work again on Rex hosts. This release also fixes a fault in Remote Desktop that could freeze the desktop, a two-way sync that could delete new files and the sign-in to Claude Code in Account Pool.
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top">
+<img src="docs/readme/changelog/v2027.01.02/000537-try-a-change-before-you-accept-it.webp" alt="Ask for a change to an OTalk app, then try Claude Code’s draft with example data before you accept it"><br>
+<sub>Ask for a change to an OTalk app, then try Claude Code’s draft with example data before you accept it.</sub>
+</td>
+<td width="50%" align="center" valign="top">
+<img src="docs/readme/changelog/v2027.01.02/000536-tables-says-when-your-draft-is-ready.webp" alt="Keep working in Tables while Claude Code writes, and review the draft when it’s ready"><br>
+<sub>Keep working in Tables while Claude Code writes, and review the draft when it’s ready.</sub>
+</td>
+</tr>
+</table>
+<!-- release:end v2027.01.02 -->
+
 <!-- release:start {"tag": "v2027.01.01", "date": "2027-01-01", "title": "Choose Ladybird or Chromium in Browser"} -->
 ### `v2027.01.01` (2027-01-01)
 
@@ -63,7 +82,10 @@ Choose Ladybird or Chromium in Browser. Turn on OTalk in Preferences ▸ Experim
 <!-- release:end v2027.01.01 -->
 
 <!-- release:start {"tag": "v2026.12.29", "date": "2026-12-29", "title": "Edit a running OTalk app"} -->
-### `v2026.12.29` (2026-12-29)
+<details>
+<summary><strong><code>v2026.12.29</code></strong> (2026-12-29): Edit a running OTalk app</summary>
+
+<br>
 
 Turn on OTalk in Preferences ▸ Experimental to try the new Rex client and apps alongside the originals. Right-click an OTalk window’s title tab and choose Change App ▸ Ask for a Change… to preview an edit while the app runs.
 
@@ -89,6 +111,8 @@ Turn on OTalk in Preferences ▸ Experimental to try the new Rex client and apps
 </td>
 </tr>
 </table>
+
+</details>
 <!-- release:end v2026.12.29 -->
 
 <!-- release:start {"tag": "v2026.12.25", "date": "2026-12-25", "title": "Armada File Manager, Pins v2, Activity search, Remote Desktop and xkb layouts"} -->
@@ -158,40 +182,6 @@ Save All expands to Viewer, Mail and Screenshot, and session end asks first. Log
 
 </details>
 <!-- release:end v2026.12.23 -->
-
-<!-- release:start {"tag": "v2026.12.20", "date": "2026-12-20", "title": "Armada sidebar, project colours and StyledEdit Save All"} -->
-<details>
-<summary><strong><code>v2026.12.20</code></strong> (2026-12-20): Armada sidebar, project colours and StyledEdit Save All</summary>
-
-<br>
-
-In this release, Olo Agent Armada rebuilds its sidebar under a location field with per-project accent colours, faster switching and full keyboard shortcuts, and StyledEdit makes Markdown its default format while keeping styles of any length and asking once about every unsaved document on Quit or Close All. Olo Browser follows dark mode and gives pages more memory to load. Counts, sizes and file kinds now follow your language across Tracker, the file panels and system tools.
-
-<table>
-<tr>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.20/a-notice-names-the-files-save-all-made.webp" alt="A notice names the files Save All made"><br>
-<sub><b>A notice names the files Save All made</b>: After Save All makes new files, StyledEdit sends a notice naming them before it quits. Show in Tracker opens each folder with its new files selected.</sub>
-</td>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.20/stylededit-asks-once-about-every-unsaved-documen.webp" alt="StyledEdit asks once about every unsaved document on Quit"><br>
-<sub><b>StyledEdit asks once about every unsaved document on Quit</b>: Quit and Close All ask one question about all of StyledEdit's unsaved documents. Each row says where its document goes: new documents to Documents under the next free name, and a document its own file can't hold beside the original, which is kept as it was.</sub>
-</td>
-</tr>
-<tr>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.20/armada-accent-colours-on-the-helm-s-tiles.webp" alt="Armada: accent colours on the Helm&#x27;s tiles"><br>
-<sub><b>Armada: accent colours on the Helm's tiles</b>: A lead's tile of a coloured project has the colour's strip along its top and the chip before its name. A tile with no colour keeps the chip's room and has plain ground above it.</sub>
-</td>
-<td width="50%" align="center" valign="top">
-<img src="docs/readme/changelog/v2026.12.20/armada-project-accent-colour.webp" alt="Armada: Project ▸ Accent Colour"><br>
-<sub><b>Armada: Project ▸ Accent Colour</b>: Teal, Purple, Pink or None, with the present colour checked. On a host that keeps no colours the item is dimmed and says to update the host first.</sub>
-</td>
-</tr>
-</table>
-
-</details>
-<!-- release:end v2026.12.20 -->
 <!-- visual-changelog:end -->
 
 ## Desktop and Windowing
