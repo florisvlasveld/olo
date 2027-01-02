@@ -52,7 +52,8 @@ wayland-egl = { version = "0.32.11", optional = true }
 wayland-protocols = { version = "0.32.13", features = ["unstable", "staging", "server"], optional = true }
 wayland-protocols-wlr = { version = "0.3.12", features = ["server"], optional = true }
 wayland-protocols-misc = { version = "0.3.12", features = ["server"], optional = true }
-wayland-server = { version = "0.31.13", optional = true }
+# Olo: libwayland 1.23 for `set_default_max_buffer_size`.
+wayland-server = { version = "0.31.13", optional = true, features = ["libwayland_1_23"] }
 wayland-sys = { version = "0.31.11", optional = true }
 wayland-backend = { version = "0.3.15", optional = true }
 # Olo: Wayland only (upstream had winit's "x11" here too, which built

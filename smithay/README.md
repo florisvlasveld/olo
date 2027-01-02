@@ -37,6 +37,9 @@ What Olo changed, so far (see "Every frame on time" in
   buffer for direct scanout. The primary DRM plane can accept even
   `Kind::Unspecified`, which would bypass the renderer.
 
+- `wayland-server` is asked for libwayland 1.23, whose
+  `wl_display_set_default_max_buffer_size` app_server uses
+  (`UNREAD_EVENTS`).
 - No default features: Olo is Wayland only, and a workspace build
   unifies a package's features across members, so upstream's default
   (X11, Xwayland, winit with X11) reached app_server. It names what it

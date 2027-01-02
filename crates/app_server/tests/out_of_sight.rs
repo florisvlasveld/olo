@@ -1567,6 +1567,29 @@ fn asking_twice_for_a_cursors_share_ends_only_that_client() {
     other.sync();
 }
 
+/// olo-wlproxy can be busy with another program while app_server answers
+/// it. libwayland alone ends a connection that leaves 4 KiB unread beyond
+/// what its socket holds.
+#[test]
+#[ignore = "live: Wayland surfaces and shares on a headless display"]
+fn a_program_that_reads_late_keeps_its_connection() {
+    let server = Server::start();
+    let mut other = App::connect(&server, 6);
+    let mut app = App::connect(&server, 6);
+    let before = app.client.synced;
+    let qh = app.queue.handle();
+    for _ in 0..20 {
+        for _ in 0..1000 {
+            let _cb = app.conn.display().sync(&qh, ());
+        }
+        app.conn.flush().expect("app_server keeps the connection");
+        // app_server has answered what it had from `app` by now.
+        other.sync();
+        other.sync();
+    }
+    app.pump_until("the answers", |c| c.synced == before + 20_000);
+}
+
 fn rejected_pool_resize(size: i32) {
     let server = Server::start();
     let mut other = App::connect(&server, 6);

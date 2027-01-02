@@ -314,9 +314,15 @@ fn flush_upstream(c: &mut Client) -> Result<(), String> {
     }
     if let Some(u) = c.up.as_mut()
         && u.flush().is_err()
-        && !c.lost()
     {
-        return Err("app_server ended the connection".into());
+        // It may have said why before it hung up. An error of the
+        // program's ends the program: a new connection would only meet
+        // the same one.
+        let _ = u.fill();
+        let _ = c.read_server();
+        if !c.lost() {
+            return Err("app_server ended the connection".into());
+        }
     }
     Ok(())
 }

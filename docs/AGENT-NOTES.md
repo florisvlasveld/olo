@@ -1231,6 +1231,19 @@ through `send_all` in the same file, which wakes the loop once there's
 room. A program with no file descriptor left can't watch for that, so
 `send_all` tries again every 20 ms there.
 
+### libwayland's server ends a client that leaves 4 KiB of events unread (2027-01-01)
+
+Beyond what the client's socket holds, `libwayland-server` buffers 4096
+bytes of events, then ends the connection: "Data too big for buffer
+(4080 + 40 > 4096)" and "error in client communication (pid N)" in the
+session's journal, with no `wl_display.error` for the client. Since 1.23
+a compositor can raise the limit
+(`wl_display_set_default_max_buffer_size`), and app_server does
+(`UNREAD_EVENTS` in `crates/app_server/src/state.rs`). The pid named is
+olo-wlproxy's when the client comes through it. To find the program, look
+for the proxy's own line about it, which can come 30 seconds later
+("app_server didn't come back; closing").
+
 ### A failing `pam_exec` is a system error, not a wrong password (2026-12-23, #152)
 
 When the command `pam_exec` runs exits non-zero, the module returns

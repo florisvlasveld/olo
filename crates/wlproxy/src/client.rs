@@ -33,6 +33,10 @@ const SHORTCUT_INHIBITOR: &str = "zwp_keyboard_shortcuts_inhibitor_v1";
 /// The hello on a connection to app_server, and its answer (with pids).
 pub const HELLO: &[u8; 4] = b"TBPX";
 pub const HELLO_LEN: usize = 16;
+/// How many of a program's ids a replay makes and frees at once
+/// (`replay_ids`). app_server answers each with 24 bytes, so a portion
+/// is a fraction of what a socket holds.
+const IDS_AT_ONCE: u32 = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -242,6 +246,9 @@ struct Global {
 /// Objects of our own on app_server, made while replaying.
 enum Temp {
     Filler,
+    /// The last of a portion of the program's ids. The next portion
+    /// starts at this one.
+    Ids(u32),
     Barrier(Phase),
     Output(u32),
     OutputNames,
@@ -261,6 +268,8 @@ pub struct Client {
     /// The app_server we're connected to, and the one before.
     pub server: i32,
     old_server: i32,
+    /// The app_server that dropped us in the middle of a replay.
+    dropped_by: i32,
     pub down_since: Option<Instant>,
     pub last_try: Option<Instant>,
     pub(crate) reconnect: Option<crate::reconnect::Pending>,
@@ -393,6 +402,7 @@ impl Client {
             phase: Phase::Down,
             server: 0,
             old_server: 0,
+            dropped_by: 0,
             down_since: Some(Instant::now()),
             last_try: None,
             reconnect: None,
@@ -1160,6 +1170,7 @@ impl Client {
                     }
                     ("done", Temp::OutputNames) => self.replay_objects(),
                     ("done", Temp::Barrier(phase)) => self.barrier(*phase),
+                    ("done", Temp::Ids(next)) => self.replay_ids(*next),
                     _ => {}
                 }
                 continue;
@@ -1583,10 +1594,21 @@ impl Client {
             return true;
         }
         let replaying = self.phase != Phase::Live;
+        // Dropped halfway through a replay, by the app_server that was
+        // taking it: that one isn't on its way out, so the next try may
+        // find it again. One that keeps dropping us gets no more time
+        // than one that stays away.
+        let halfway = matches!(self.phase, Phase::Globals | Phase::Configure);
+        if !halfway || self.dropped_by != self.server {
+            self.down_since = Some(Instant::now());
+        }
+        self.dropped_by = if halfway { self.server } else { 0 };
         self.phase = Phase::Down;
-        self.down_since = Some(Instant::now());
         self.last_try = Some(Instant::now());
-        if self.server != 0 {
+        if halfway {
+            // (Any but 0: replayed there, not passed through.)
+            self.old_server = -1;
+        } else if self.server != 0 {
             self.old_server = self.server;
         }
         self.temps.clear();
@@ -1750,19 +1772,38 @@ impl Client {
         // only up to one past the highest yet).
         // (A window's connection has ids of its own there, given from the
         // bottom as they are needed.)
-        if self.xlate.is_none() {
-            for id in 2..=self.max_id {
-                self.temps.insert(id, (Self::callback_iface(), Temp::Filler));
-                self.send_up(Msg::new(1, request(ifs::display(), "sync"), vec![Arg::NewId(id)]));
-            }
-            self.next_temp = self.max_id + 1;
-        }
-        let registries: Vec<u32> = self.objs.iter().filter(|(_, o)| o.iface.name == "wl_registry" && o.live()).map(|(id, _)| *id).collect();
-        for id in registries {
-            self.send_up(Msg::new(1, request(ifs::display(), "get_registry"), vec![Arg::NewId(id)]));
-        }
         self.phase = Phase::Globals;
         self.fresh.clear();
+        if self.xlate.is_none() {
+            self.next_temp = self.max_id + 1;
+            self.replay_ids(2);
+        } else {
+            self.replay_registries();
+        }
+    }
+
+    /// Make and free the program's ids from `from` on, a portion at a
+    /// time. app_server answers each id, and ends a connection whose
+    /// answers it can't get rid of. A program that had been open for days
+    /// had used so many that, sent at once, they ended it while we were
+    /// busy with another program's replay (Warp, 2027-01-01).
+    fn replay_ids(&mut self, from: u32) {
+        let end = self.next_temp;
+        let next = end.min(from + IDS_AT_ONCE);
+        for id in from..next {
+            let kind = if id + 1 == next && next < end { Temp::Ids(next) } else { Temp::Filler };
+            self.temps.insert(id, (Self::callback_iface(), kind));
+            self.send_up(Msg::new(1, request(ifs::display(), "sync"), vec![Arg::NewId(id)]));
+        }
+        if next == end {
+            self.replay_registries();
+        }
+    }
+
+    fn replay_registries(&mut self) {
+        for id in self.registries() {
+            self.send_up(Msg::new(1, request(ifs::display(), "get_registry"), vec![Arg::NewId(id)]));
+        }
         self.barrier_now(Phase::Globals);
     }
 
@@ -2511,8 +2552,8 @@ mod tests {
         (client, down_peer, up_peer, disp, reg_iface)
     }
 
-    fn restart_with_globals(client: &mut Client, pid: i32, disp: &'static Interface, reg_iface: &'static Interface, globals: &[(u32, &[u8], u32)]) -> Conn {
-        assert!(client.lost());
+    /// The program's next connection to app_server, which answers as `pid`.
+    fn reconnect(client: &mut Client, pid: i32) -> Conn {
         let (up_a, up_b) = UnixStream::pair().unwrap();
         let mut up_peer = Conn::new(up_b).unwrap();
         client.connected(Conn::new(up_a).unwrap());
@@ -2523,6 +2564,12 @@ mod tests {
         up_peer.flush().unwrap();
         client.up.as_mut().unwrap().fill().unwrap();
         client.read_server().unwrap();
+        up_peer
+    }
+
+    fn restart_with_globals(client: &mut Client, pid: i32, disp: &'static Interface, reg_iface: &'static Interface, globals: &[(u32, &[u8], u32)]) -> Conn {
+        assert!(client.lost());
+        let mut up_peer = reconnect(client, pid);
         assert_eq!(client.phase, Phase::Globals);
         client.up.as_mut().unwrap().flush().unwrap();
 
@@ -3238,5 +3285,80 @@ mod tests {
 
         let told: Vec<(u32, u16)> = p.restart().iter().filter(|m| (9..=11).contains(&m.id)).map(|m| (m.id, m.op)).collect();
         assert_eq!(told, [], "an object given a released device's id heard that device's leave");
+    }
+
+    /// app_server ends a connection that leaves too much of what it says
+    /// unread, and the proxy can be busy with another program's replay. A
+    /// program open for days had used thousands of ids, and lost its
+    /// connection to the answers.
+    #[test]
+    fn a_replay_makes_a_programs_ids_a_few_at_a_time() {
+        let mut p = Input::new();
+        let disp = ifs::display();
+        let answers = |ids: &[u32]| -> Vec<Msg> {
+            let done = |id| Msg::new(id, event(Client::callback_iface(), "done"), vec![Arg::Uint(0)]);
+            ids.iter().flat_map(|&id| [done(id), Msg::new(1, event(disp, "delete_id"), vec![Arg::Uint(id)])]).collect()
+        };
+        let used: Vec<u32> = (7..=5000).collect();
+        for ids in used.chunks(500) {
+            p.program(ids.iter().map(|&id| p.req(1, "sync", vec![Arg::NewId(id)])).collect());
+            p.server(answers(ids));
+        }
+
+        p.restart();
+        p.up = reconnect(&mut p.client, 202);
+        let mut made: Vec<u32> = Vec::new();
+        loop {
+            p.client.up.as_mut().unwrap().flush().unwrap();
+            let asked = drain_messages(&mut p.up, |_| disp);
+            let ids: Vec<u32> = asked.iter().filter(|m| m.op == request(disp, "sync")).map(|m| m.new_id().unwrap()).collect();
+            // A `done` and a `delete_id`, 12 bytes each.
+            let unread = ids.len() * 24;
+            assert!(unread <= 64 << 10, "{unread} bytes of answers to read at once");
+            made.extend(&ids);
+            if asked.iter().any(|m| m.op == request(disp, "get_registry")) {
+                break;
+            }
+            assert!(!ids.is_empty(), "the replay stopped after id {:?}", made.last());
+            p.server(answers(&ids));
+        }
+        // (The last is the replay's own, after the registry.)
+        made.pop();
+        assert!(made.into_iter().eq(2..=5000), "every id is made once, in order");
+    }
+
+    /// The app_server that drops a program in the middle of its replay is
+    /// there for the next try. It was taken for the old one on its way
+    /// out, and the program closed after 30 seconds of trying.
+    #[test]
+    fn a_program_dropped_during_its_replay_is_replayed_on_the_same_app_server() {
+        let mut p = Input::new();
+        let (disp, reg) = (ifs::display(), p.kinds[&2]);
+        p.restart();
+        drop(reconnect(&mut p.client, 202));
+        assert!(p.client.lost());
+        let since = p.client.down_since;
+
+        let mut up = restart_with_globals(&mut p.client, 202, disp, reg, &[(1, b"wl_compositor", 4)]);
+        let kinds = &p.kinds;
+        let asked = drain_messages(&mut up, |id| kinds.get(&id).copied().unwrap_or(reg));
+        assert!(asked.iter().any(|m| m.new_id() == Some(3)), "the program's compositor is bound again");
+
+        // One that drops it every time has no longer than one that is away.
+        assert!(p.client.lost());
+        assert_eq!(p.client.down_since, since);
+    }
+
+    /// app_server says what a program did wrong and hangs up. Met in
+    /// writing to it, that looked like a restart, and the error was never
+    /// logged.
+    #[test]
+    fn an_error_is_heard_when_writing_finds_app_server_gone() {
+        let mut p = Input::new();
+        p.up.send(Msg::new(1, event(ifs::display(), "error"), vec![Arg::Object(3), Arg::Uint(0), Arg::Str(Some(b"invalid method".to_vec()))]));
+        p.up.flush().unwrap();
+        p.up = Conn::none();
+        p.program(vec![p.make("create_surface", 7)]);
+        assert!(crate::flush_upstream(&mut p.client).is_err(), "the program goes on after an error that ended it");
     }
 }

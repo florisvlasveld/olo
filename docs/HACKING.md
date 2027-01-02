@@ -9916,6 +9916,17 @@ never wait for the manager.
     release. After the device's delete_id, the program can give the id
     to another object. That object would then hear the leave of a
     surface it never entered, or of one libwayland no longer knows.
+  - app_server answers each of the program's ids that a replay makes, and
+    ends a connection that leaves too many of its events unread. The
+    proxy can be busy with another program then, so it makes the ids
+    1024 at a time and waits for the answers in between (`replay_ids`).
+    Sent at once, they cost a Warp open for five days its windows at an
+    upgrade (2027-01-01), after three upgrades it had lived through.
+    app_server keeps 1 MiB of unread events for a program
+    (`UNREAD_EVENTS`), which also covers programs still on an older
+    proxy. A program that app_server drops in the middle of a replay is
+    replayed on the same app_server at the next try, for up to 30
+    seconds (`PATIENCE`).
   `tools/dev/outside-check` runs GNOME Text Editor (GTK 4), Slack
   (Electron), Chrome (olo-chrome, a profile of its own) and a Qt 6
   window (`OLO_QT_PYTHON`, a Python with PySide6) in a session under
