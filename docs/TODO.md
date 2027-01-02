@@ -19385,6 +19385,66 @@ spaces when another filter changes. Four tests, each failing on main
 ## Not started (highest priority first)
 
 
+### Left over from Olo 2027.01.02 (2027-01-02)
+
+All of these are older than that release, and none loses data. Lines are
+as of `dba5fd584`.
+
+- **Before the next release: a new Chromium SDK.** `d075f964b` put a
+  fix for the SDK builder back, and the publisher refuses an SDK that
+  another builder made. Run `tools/browser/build-chromium-sdk` first.
+  It takes hours.
+- **Rex, Codex after an account moves (P2).** A Codex pane can come back
+  empty or with another pane's conversation, and the Activity view can
+  show the wrong transcript. `/resume` in Codex finds the right one. The
+  fix in `crates/rex-link/src/panes.rs` needs all three parts:
+  - `codex_threads` sends its version as the number 2. Codex refuses it
+    and wants text.
+  - `found_in` takes the files that Codex's daemon holds open for every
+    pane. Leave the daemon's own files out.
+  - Leave out a conversation that has no file yet. Codex ends when it is
+    told to resume one.
+- **Rex, moving an account (P2).** Try Again, after the client ended
+  while it typed the agents' commands, types them again into agents that
+  already run. Undo Move leaves the sessions and agents it made running
+  on the new host and doesn't say so. Afterward each tab without a name
+  is called “Window” and part of its ID (`crates/rex/src/migrate.rs`).
+- **Rex, hosts while Passwords is locked (P2).** With an SSH key in
+  Passwords, a host says “Disconnected: request timed out” until the
+  person unlocks it. `crates/rex/src/ssh.rs:4337` asks for the keys
+  outside `signed()`, so the row never says what it waits for.
+- **Account Pool, a change that waits or stops (P2).**
+  - If a provider refuses the next account's sign-in right after the
+    agent came back, the change stays in Starting. Stop on that agent
+    ends it.
+  - A change stopped by a damaged sign-in offers only Retry. It needs
+    Add Account, and the change has to take up the new sign-in.
+  - After one busy moment of Token Manager a change waits 5 minutes or
+    longer. Offer Retry meanwhile.
+  - Moving a waiting agent to another program, folder or project stops
+    the change for the others.
+  - “Armada could not verify this conversation in the managed folder.”
+    should name the way out: Agent ▸ Advanced…, Conversation, Start
+    Afresh.
+- **Armada, Set Up (P2).** Set Up restarts a daemon that doesn't answer
+  `oa status` without asking (`apps/armada/src/host_setup.rs:4283`).
+- **Passwords (P2).** If it locks while `op` on a host waits for an
+  answer, `op` says “Passwords answered oddly: no reply”. Answer that
+  Passwords is locked. To decide: “Approve Always” is what Return
+  chooses in an app's question. A host's change question has “Allow
+  Once” there.
+- **Keep It Going (P3).** An agent that stands still for longer than the
+  quiet time after the message was typed gets it typed a second time.
+- **Auto Approve (P3).** It never answers a plan, and the pane doesn't
+  say why. The count can start again when a Codex pane changes its width.
+- **OTalk, App Update (P3).** Closing the window while “What should be
+  different?” is open loses the typed words.
+- **Checks (P3).** `apps/doctor/tests/kept_core.rs` reads this
+  computer's own systemd settings and fails where Kept Core is set up.
+  Jato 0.23.3 refused a finished test build outside the release's
+  machine: “a program can open files without naming them”. Find the
+  program that did, and ask for a message that names it.
+
 ### Open P2, P3, and feature items (updated 2026-12-29)
 
 #### P2
