@@ -5988,10 +5988,12 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   79 programs linked, and finished after 4.5 GB were freed).
   `tools/dev/sweep-target --remove` removes the units cargo has
   superseded (in each `target/PROFILE/build/PACKAGE/`, the `HASH`
-  folders written more than an hour before that package's newest). Run
+  folders written more than an hour before that package's newest, except
+  those `target/units-*.json` names as in use; until 2027-01-02 it went by
+  age alone and removed units the next build needed). Run
   it after every large build or test run, and look at `df` before the
   next (Floris, 2026-12-12: "We should remember to regularly free up
-  space on the disk again"). That day a test build of `local`, whose
+  space on the disk again"). On 2026-12-12 a test build of `local`, whose
   `compress-debug-sections` branch gives every unit a new hash, took the
   disk from 8.6 GB free to 292 KB, and the sweep then freed 6.7 GB. The
   sweep removes nothing while cargo builds into `debug` or `release`:

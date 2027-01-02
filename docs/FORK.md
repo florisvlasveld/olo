@@ -118,10 +118,24 @@ way at the next.
 2. Look at `df -h /`: AGENT-NOTES says how much room a release build
    takes here. Then build what the session runs, in release, with three
    jobs (AGENT-NOTES says why): `choom -n 1000 -- nice -n 10 cargo build
-   --release -j 3 $(tools/dev/fork-sync --packages)`.
+   --release -j 3 --message-format=json-render-diagnostics
+   $(tools/dev/fork-sync --packages) > target/units-build.json`.
    `tools/install-session.sh` builds the whole workspace, which this
-   disk has no room for. Run the tests of what changed (`cargo test
-   --release -j 3 -p PKG`), then `tools/dev/sweep-target --remove`.
+   disk has no room for. Compile the tests of what changed (`cargo test
+   --release -j 3 --no-run --message-format=json-render-diagnostics -p
+   PKG > target/units-tests.json`) and run them. Then run the build
+   again, before any sweep: compiling the tests of some packages
+   replaces programs in `target/release` with ones built for those
+   packages alone, and the session would offer those. On 2027-01-02 it
+   replaced ten. Last, run `tools/dev/sweep-target --remove`. It keeps
+   what the two `units` files name, so run it only once both are from
+   this sync.
+
+   app_server, Rex and Armada compile near the end and take up to 5 GB
+   of memory each. With other sessions running their tests, three jobs
+   ran this Mac short of memory twice on 2027-01-02. Two jobs finished
+   the whole build in 28 minutes and left at least 3.3 GB. Look at
+   `free -m` first, and use `-j 2` when other sessions are busy.
 
    `--packages` only names packages the session already has programs
    from, so it leaves out an app upstream has just added. The sync and

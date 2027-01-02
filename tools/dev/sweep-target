@@ -8,10 +8,23 @@ Cargo here keeps each unit's build under target/PROFILE/build/PACKAGE/HASH/
 and leaves the old HASH folder behind when a change (a rebase, a branch
 with other settings) gives the unit a new one. This removes, in each
 PACKAGE folder, the HASH folders written more than an hour before that
-package's newest one. Folders from the same build, for other features or
-targets, are written within the hour and stay. Run it after every large
-build or test run, and look at `df` before the next (docs/AGENT-NOTES.md:
-a full disk took olo-armadad down). Floris's fork only.
+package's newest one, except those a listed build uses. Run it after
+every large build or test run, and look at `df` before the next
+(docs/AGENT-NOTES.md: a full disk took olo-armadad down). Floris's fork
+only.
+
+A folder's age alone doesn't say it was replaced. Cargo leaves a unit
+that didn't change as it is, however old, while it builds the same
+package again with other features beside it. On 2027-01-02 a sweep by age
+removed such units after a release build, and cargo then built them and
+what depends on them again. So each large build writes what it uses to
+target/units-NAME.json, as cargo lists it:
+
+  cargo build --release --message-format=json-render-diagnostics … > target/units-build.json
+  cargo test --release --no-run --message-format=json-render-diagnostics … > target/units-tests.json
+
+What those files name stays. Without any, nothing in target/release is
+removed.
 
 It stops, and removes nothing, while cargo is building into debug or
 release. Cargo holds its lock files there (.cargo-lock and the others)
@@ -19,7 +32,10 @@ for the whole build, and this holds them too while it looks and removes,
 so a build started meanwhile waits for it.
 """
 import fcntl
+import glob
+import json
 import os
+import re
 import shutil
 import sys
 
@@ -46,10 +62,38 @@ for profile in ("debug", "release"):
 if busy:
     sys.exit(f"sweep-target: cargo is building into {' and '.join(busy)}. Run it again once that build has ended.")
 
+# What the listed builds use: the HASH folders, and the programs, which
+# cargo names by their place in target/PROFILE. Each of those is a hard
+# link to the file in its HASH folder.
+used, programs, lists = set(), set(), glob.glob(os.path.join(root, "units-*.json"))
+for name in lists:
+    for line in open(name):
+        try:
+            unit = json.loads(line)
+        except ValueError:
+            continue
+        for path in unit.get("filenames", []) + [unit.get("out_dir") or ""]:
+            inside = re.match(rf"{re.escape(os.path.realpath(root))}/(debug|release)/build/([^/]+/[^/]+)/", path + "/")
+            if inside:
+                used.add(f"{inside[1]}/{inside[2]}")
+            elif os.path.isfile(path):
+                programs.add(os.stat(path).st_ino)
+
+
+def in_use(profile, folder):
+    if f"{profile}/{'/'.join(folder.split('/')[-2:])}" in used:
+        return True
+    out = os.path.join(folder, "out")
+    return os.path.isdir(out) and any(f.stat().st_ino in programs for f in os.scandir(out))
+
+
 total, count = 0, 0
 for profile in ("debug", "release"):
     base = os.path.join(root, profile, "build")
     if not os.path.isdir(base):
+        continue
+    if profile == "release" and not lists:
+        print("sweep-target: no target/units-*.json says what the release build uses, so target/release stays as it is (see the top of this file)")
         continue
     for pkg in os.listdir(base):
         d = os.path.join(base, pkg)
@@ -58,7 +102,7 @@ for profile in ("debug", "release"):
             continue
         newest = max(os.stat(h).st_mtime for h in hashes)
         for h in hashes:
-            if newest - os.stat(h).st_mtime <= WINDOW:
+            if newest - os.stat(h).st_mtime <= WINDOW or in_use(profile, h):
                 continue
             total += sum(os.lstat(os.path.join(r, f)).st_blocks * 512 for r, _, fs in os.walk(h) for f in fs)
             count += 1
