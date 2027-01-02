@@ -6141,6 +6141,12 @@ Pro 14" (M1 Pro, 2021: J314s)". What met an agent working on it:
   build with `jato dev test --profile release -p olo-token-pool --test
   intercept --no-run`. Run the reported test program with
   `pass_on_cost --ignored --nocapture`.
+  A worktree's tests also read the main checkout's `data/`
+  (`olo_xdg::data_dirs` walks up from the test binary), so a word or
+  icon the worktree changed is missing there. On 2026-12-19
+  Preferences' layout lint failed with “Token Manager has no German
+  window title” against the main checkout's older catalogs, and passed
+  with `OLO_DATA` set to the worktree's `data`.
 - **Dependency build units vanishing from `target/release`: explained
   (2026-11-19).** It was Olo's own nightly sweep (`tools/dev/sweep`,
   `olo-sweep.timer`, between 00:00 and 01:00): it took a unit's

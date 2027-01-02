@@ -74,7 +74,9 @@ fn mode_menus() -> f32 {
 /// Leave room for the longest localized menu and the live preview.
 pub fn window_width() -> u32 {
     let width = mode_menus() + 204.0 + crate::form::COLUMN_GAP + 2.0 * (m::WINDOW_INSET + m::BOX_INSET);
-    (width.max(626.0) / 2.0).ceil() as u32 * 2
+    // (App Rules' table, its Always private column too, at its
+    // Application column's full width.)
+    (width.max(680.0) / 2.0).ceil() as u32 * 2
 }
 
 const MODE_LABELS: [&str; 4] = ["Layout:", "New windows:", "Main window:", "Main windows:"];
@@ -388,7 +390,7 @@ fn visible(id: &str, enabled: bool) -> bool {
     enabled || !experimental::is_otalk_id(id)
 }
 
-fn rule_rows(tiling: &olo_protocol::TilingSettings, apps: Option<&[(String, String)]>, adding: bool, enabled: bool) -> Option<Vec<(String, String)>> {
+fn rule_rows(tiling: &olo_protocol::TilingSettings, private: &[String], apps: Option<&[(String, String)]>, adding: bool, enabled: bool) -> Option<Vec<(String, String)>> {
     // The cached list outlives a change of language. Only Olo's registered
     // names are catalog keys. A desktop entry can have the same name.
     let shown = |id: &str, entry: Option<&String>| {
@@ -405,7 +407,7 @@ fn rule_rows(tiling: &olo_protocol::TilingSettings, apps: Option<&[(String, Stri
     }
     let mut seen = std::collections::HashSet::new();
     let mut rows = Vec::new();
-    for id in tiling.floating_apps.iter().chain(tiling.app_workspaces.iter().map(|a| &a.app_id)).chain(tiling.app_opacities().iter().map(|a| &a.app_id)) {
+    for id in tiling.floating_apps.iter().chain(tiling.app_workspaces.iter().map(|a| &a.app_id)).chain(tiling.app_opacities().iter().map(|a| &a.app_id)).chain(private) {
         if visible(id, enabled) && seen.insert(id) {
             // Registered OTalk apps use an opaque ID until their names arrive.
             if apps.is_none() && experimental::is_otalk_id(id) {
@@ -431,7 +433,8 @@ fn rules(ui: &mut Ui) {
     let query = table.query(ui);
     let settings = ui.s;
     let tiling = &settings.tiling;
-    let Some(mut rows) = rule_rows(tiling, apps.get().map(Vec::as_slice), adding, enabled) else {
+    let private = settings.always_private_apps();
+    let Some(mut rows) = rule_rows(tiling, &private, apps.get().map(Vec::as_slice), adding, enabled) else {
         ui.label("Reading…");
         return;
     };
@@ -448,12 +451,13 @@ fn rules(ui: &mut Ui) {
     let positions = places.clone();
     let open = MenuField::new("workspace", names.clone(), 0).natural_width().max(160.0);
     let float = Column::new("Always float", 110.0).center().no_sort().fits_title();
-    let app = (page_width(window_width() as f32) - open - float.width - olo_kit::widgets::SCROLL_BAR - m::STACK).clamp(145.0, 211.0);
-    let columns = vec![Column::new("Application", app), float, Column::new("Open on", open).no_sort().fits_title()];
+    let private = Column::new("Always private", 110.0).center().no_sort().fits_title();
+    let app = (page_width(window_width() as f32) - open - float.width - private.width - olo_kit::widgets::SCROLL_BAR - m::STACK).clamp(145.0, 211.0);
+    let columns = vec![Column::new("Application", app), float, private, Column::new("Open on", open).no_sort().fits_title()];
     let row_height = m::CONTROL_HEIGHT + m::TIGHT;
     let mut list = ColumnListView::new(ui.cx, "window-rules", &table.model, columns, rows.len(), move |_: &PanelView, cell, g| match cell.column {
         0 => cell.text(g, cells[cell.row].1.clone()),
-        2 if cell.row != selected => cell.text(g, shown.get(positions[cell.row]).unwrap_or(&shown[0]).clone()),
+        3 if cell.row != selected => cell.text(g, shown.get(positions[cell.row]).unwrap_or(&shown[0]).clone()),
         _ => {}
     })
     .row_height(row_height)
@@ -471,6 +475,14 @@ fn rules(ui: &mut Ui) {
         });
         let float = CheckBox::new(olo_kit::tr!("Always float {}", name), tiling.floating_apps.contains(id)).mark_only().id(format!("float-{id}")).on_toggle(change);
         list = list.over_cell(i, 1, div().size_full().flex().items_center().justify_center().child(float));
+        let key = id.clone();
+        let change = ui.edit(move |s, on| {
+            if visible(&key, experimental::otalk_enabled()) {
+                s.set_always_private(&key, on);
+            }
+        });
+        let private = CheckBox::new(olo_kit::tr!("Always private {}", name), settings.always_private(id)).mark_only().id(format!("private-{id}")).on_toggle(change);
+        list = list.over_cell(i, 2, div().size_full().flex().items_center().justify_center().child(private));
     }
     if let Some((id, name)) = rows.get(selected) {
         let key = id.clone();
@@ -480,7 +492,7 @@ fn rules(ui: &mut Ui) {
             }
         });
         let menu = MenuField::new(format!("workspace-{id}"), names, places[selected]).name(olo_kit::tr!("Open {} on", name)).on_change(pick);
-        list = list.over_cell(selected, 2, div().size_full().flex().items_center().child(menu));
+        list = list.over_cell(selected, 3, div().size_full().flex().items_center().child(menu));
     }
     let chosen = table.show_at_least(ui, ids, list, olo_kit::widgets::list_height(5, row_height, true));
     let supported = tiling.app_opacity.is_some();
@@ -498,6 +510,7 @@ fn rules(ui: &mut Ui) {
                 s.tiling.floating_apps.retain(|a| a != id);
                 s.tiling.set_app_workspace(id, None);
                 s.tiling.set_app_opacity(id, None);
+                s.set_always_private(id, false);
             }
         });
         let can_reset = tiling.floating_apps.iter().any(|id| visible(id, enabled));
@@ -505,7 +518,11 @@ fn rules(ui: &mut Ui) {
         buttons = buttons.child(Button::new("Remove Rule").enabled(!rows.is_empty()).on_click(remove)).child(div().flex_1()).child(Button::new("Reset Floating").enabled(can_reset).on_click(reset));
     }
     ui.add(buttons);
+    ui.note("Olo asks time trackers and assistants to keep no record of a private window. Screenshots and shares still show it.");
     ui.note("Choose Current workspace to remove only the workspace rule.");
+    // (Two remarks, not one: the second note `STACK - TIGHT` further from
+    // the first than a note is from what it follows.)
+    ui.apart_last(m::STACK, m::TIGHT);
     let sliders = ui.collect(|ui| opacity(ui, app)).into_iter().map(|s| div().flex_1().min_w_0().child(s));
     let mut items = vec![div().flex().flex_row().gap(px(crate::form::COLUMN_GAP)).children(sliders).into_element()];
     items.extend(ui.collect(|ui| {
@@ -680,26 +697,26 @@ mod tests {
         tiling.set_app_workspace(id, Some(1));
         let saved = tiling.clone();
         for adding in [false, true] {
-            assert_eq!(rule_rows(&tiling, Some(&apps), adding, false).unwrap(), apps[..1]);
-            assert_eq!(rule_rows(&tiling, Some(&apps), adding, true).unwrap(), apps);
+            assert_eq!(rule_rows(&tiling, &[], Some(&apps), adding, false).unwrap(), apps[..1]);
+            assert_eq!(rule_rows(&tiling, &[], Some(&apps), adding, true).unwrap(), apps);
         }
-        assert!(rule_rows(&tiling, None, false, true).is_none());
-        assert_eq!(rule_rows(&tiling, None, false, false).unwrap().len(), 1);
+        assert!(rule_rows(&tiling, &[], None, false, true).is_none());
+        assert_eq!(rule_rows(&tiling, &[], None, false, false).unwrap().len(), 1);
         assert_eq!(tiling, saved);
 
         reset_floating(&mut tiling, false);
         assert_eq!(tiling.floating_apps, [id]);
         assert_eq!(tiling.app_workspace(id), Some(1));
-        assert!(rule_rows(&tiling, Some(&apps), false, false).unwrap().is_empty());
-        assert_eq!(rule_rows(&tiling, Some(&apps), false, true).unwrap(), apps[1..]);
+        assert!(rule_rows(&tiling, &[], Some(&apps), false, false).unwrap().is_empty());
+        assert_eq!(rule_rows(&tiling, &[], Some(&apps), false, true).unwrap(), apps[1..]);
         reset_floating(&mut tiling, true);
         assert!(tiling.floating_apps.is_empty());
         assert_eq!(tiling.app_workspace(id), Some(1));
 
         tiling.set_app_workspace(id, None);
         tiling.set_app_opacity(id, Some((96, 87)));
-        assert!(rule_rows(&tiling, Some(&apps), false, false).unwrap().is_empty());
-        assert_eq!(rule_rows(&tiling, Some(&apps), false, true).unwrap(), apps[1..]);
+        assert!(rule_rows(&tiling, &[], Some(&apps), false, false).unwrap().is_empty());
+        assert_eq!(rule_rows(&tiling, &[], Some(&apps), false, true).unwrap(), apps[1..]);
         assert_eq!(tiling.app_opacity(id), (96, 87));
     }
 

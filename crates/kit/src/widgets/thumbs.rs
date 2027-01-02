@@ -29,6 +29,10 @@ pub struct Thumbnail {
     /// A key that opens it at once ("A"), shown on its picture's top left
     /// as a key cap (`style::key_cap`), or none.
     pub key: Option<SharedString>,
+    /// A word on its picture's bottom left, in a slate tag (“Private”
+    /// on a private window, in the share picker), or none. Agents read
+    /// it as the choice's value.
+    pub badge: Option<SharedString>,
 }
 
 type ChoiceFn = Rc<dyn Fn(&usize, &mut WindowCx)>;
@@ -118,7 +122,7 @@ impl IntoElement for ThumbnailPicker {
         // (Its pictures by what they are, not what they show: one made
         // again is another.)
         let look = style::key((
-            items.iter().map(|t| (t.picture.as_ref().map(|p| Arc::as_ptr(p) as usize), style::ink_key(t.color), t.label.clone(), t.key.clone())).collect::<Vec<_>>(),
+            items.iter().map(|t| (t.picture.as_ref().map(|p| Arc::as_ptr(p) as usize), style::ink_key(t.color), t.label.clone(), t.key.clone(), t.badge.clone())).collect::<Vec<_>>(),
             selected,
             picture.0.to_bits(),
             picture.1.to_bits(),
@@ -156,13 +160,30 @@ impl IntoElement for ThumbnailPicker {
                 if let Some(key) = &item.key {
                     style::key_cap(g, point(well.left() + px(4.0), well.top() + px(4.0)), key, &p);
                 }
+                // (At the bottom left, as far in as the key cap is at the
+                // top: a kind, not a warning, so the neutral slate.)
+                if let Some(badge) = &item.badge {
+                    let cy = well.bottom() - px(4.0 + style::pill_height(style::DETAIL_SIZE) / 2.0);
+                    let ink = style::ink_on(style::neutral_bar_rgba(&p));
+                    style::tag(g, well.left() + px(4.0), cy, badge, style::DETAIL_SIZE, style::ui_font(FontWeight::BOLD), style::neutral_bar(&p), ink);
+                }
                 let label_y = frame.bottom() + px(m::TIGHT + m::LABEL_ROW / 2.0);
                 let (weight, ink) = if on { (FontWeight::BOLD, style::c(p.list_selected_item_text)) } else { (FontWeight::NORMAL, style::c(p.panel_text)) };
                 let t = style::label_fit(g, r.center().x, label_y, style::Align::Center, item.label.clone(), style::PLAIN_SIZE, style::ui_font(weight), ink, r.size.width - px(4.0));
                 if on && state.focused {
                     style::hline_above(g, t.left(), t.right(), t.bottom(), style::c(p.keyboard_navigation));
                 }
-                g.agent(agent::Node { role: "RadioButton", name: Some(item.label.clone()), bounds: r, enabled: true, clickable: true, selected: Some(on), checked: Some(on), ..Default::default() });
+                g.agent(agent::Node {
+                    role: "RadioButton",
+                    name: Some(item.label.clone()),
+                    value: item.badge.clone(),
+                    bounds: r,
+                    enabled: true,
+                    clickable: true,
+                    selected: Some(on),
+                    checked: Some(on),
+                    ..Default::default()
+                });
             }
         })
         .paint_key(look)

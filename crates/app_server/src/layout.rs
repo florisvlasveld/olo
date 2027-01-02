@@ -273,6 +273,10 @@ pub struct Placement {
     /// out of what is saved (`save_layout`).
     #[serde(skip)]
     pub private: bool,
+    /// The person had marked it private (`WindowMeta::marked_private`):
+    /// marked again as it comes back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marked_private: bool,
 }
 
 /// The key a window's app gave it to be known by across its restarts and
@@ -509,6 +513,7 @@ impl<B: Backend + 'static> AnvilState<B> {
             disconnected: None,
             id: w.id(),
             private: self.is_private(w),
+            marked_private: meta.marked_private.get(),
         })
     }
 
@@ -918,6 +923,10 @@ impl<B: Backend + 'static> AnvilState<B> {
                 info!(window = window.id(), app_id = window.app_id(), w = size.w, h = size.h, "back into its group: at the group's size");
             }
             toplevel.with_pending_state(|state| state.size = Some(size));
+        }
+        // (The person's mark comes back with it, before it is next listed.)
+        if p.marked_private {
+            window.meta().marked_private.set(true);
         }
         *window.meta().returning.borrow_mut() = Some(p);
     }
