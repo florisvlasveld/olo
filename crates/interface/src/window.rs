@@ -1884,6 +1884,10 @@ impl<'a> WindowCx<'a> {
                 if let Some(view) = self.core.main_view.or(self.core.root_view) {
                     self.with_any_view(view, |view, id, cx| view.window_activated(id, active, cx));
                 }
+                // Then the elements anywhere in it that asked
+                // (`on_window_activated`), such as a screen's pane in
+                // another app's window, whose own view isn't told.
+                self.tell_window_activated(active);
             }
             WindowEvent::Hovered(hovered) => {
                 if !hovered {

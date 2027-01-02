@@ -1679,6 +1679,10 @@ write_fixture_owner() {
         synthetic_error_count: Arc<AtomicUsize>,
         drop_after_synthetic: Arc<AtomicBool>,
         release_input: Arc<AtomicBool>,
+        /// Connections made from now on take `own_repeats` (recorded with the
+        /// inputs), as a compositor with `Request::OwnRepeats` does; otherwise
+        /// refused, as one from before it.
+        own_repeats: Arc<AtomicBool>,
         stop: Arc<AtomicBool>,
     }
 
@@ -1709,6 +1713,8 @@ write_fixture_owner() {
             let drop_after_synthetic = Arc::new(AtomicBool::new(false));
             let release_input = Arc::new(AtomicBool::new(false));
             let supports_release = release_input.clone();
+            let own_repeats = Arc::new(AtomicBool::new(false));
+            let supports_repeats = own_repeats.clone();
             let stop = Arc::new(AtomicBool::new(false));
 
             let (f, subs, shots, ins, bsz, rej, cor, se, sg, sec, das, st) = (
@@ -1733,7 +1739,8 @@ write_fixture_owner() {
                             let (f, subs, shots, ins, bsz, rej, cor, se, sg, sec, das, st) =
                                 (f.clone(), subs.clone(), shots.clone(), ins.clone(), bsz.clone(), rej.clone(), cor.clone(), se.clone(), sg.clone(), sec.clone(), das.clone(), st.clone());
                             let release = supports_release.load(Ordering::SeqCst);
-                            std::thread::spawn(move || handle_client(stream, f, subs, shots, ins, bsz, rej, cor, se, sg, sec, das, release, st));
+                            let repeats = supports_repeats.load(Ordering::SeqCst);
+                            std::thread::spawn(move || handle_client(stream, f, subs, shots, ins, bsz, rej, cor, se, sg, sec, das, release, repeats, st));
                         }
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                             std::thread::sleep(Duration::from_millis(10));
@@ -1743,7 +1750,23 @@ write_fixture_owner() {
                 }
             });
 
-            Self { socket, backend, frame, subscribers, screenshots, inputs, batch_sizes, corrupt_shots, shot_error, synthetic_gate, synthetic_error_count, drop_after_synthetic, release_input, stop }
+            Self {
+                socket,
+                backend,
+                frame,
+                subscribers,
+                screenshots,
+                inputs,
+                batch_sizes,
+                corrupt_shots,
+                shot_error,
+                synthetic_gate,
+                synthetic_error_count,
+                drop_after_synthetic,
+                release_input,
+                own_repeats,
+                stop,
+            }
         }
 
         fn set_corrupt_shots(&self, n: usize) {
@@ -1861,6 +1884,7 @@ write_fixture_owner() {
         synthetic_error_count: Arc<AtomicUsize>,
         drop_after_synthetic: Arc<AtomicBool>,
         release_input: bool,
+        own_repeats: bool,
         stop: Arc<AtomicBool>,
     ) {
         let Ok(reader_stream) = stream.try_clone() else { return };
@@ -1931,6 +1955,15 @@ write_fixture_owner() {
                         let _ = stream.write_all(b"{\"type\":\"ok\"}\n");
                     } else {
                         let _ = stream.write_all(b"{\"type\":\"error\",\"message\":\"bad request: unknown variant `release_input`, expected ...\"}\n");
+                    }
+                }
+                Some("own_repeats") => {
+                    if own_repeats {
+                        inputs.0.lock().unwrap().push(req);
+                        inputs.1.notify_all();
+                        let _ = stream.write_all(b"{\"type\":\"ok\"}\n");
+                    } else {
+                        let _ = stream.write_all(b"{\"type\":\"error\",\"message\":\"bad request: unknown variant `own_repeats`, expected ...\"}\n");
                     }
                 }
                 Some("synthetic") => {
@@ -2923,6 +2956,88 @@ write_fixture_owner() {
             assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), Some(ServerMsg::Control { held: false, seq: seq + 1, reason: None }));
             assert!(!rt.join("olo-screens/qa.control").exists());
         }
+        drop(stdin);
+        assert!(wait_child_timeout(&mut child.0, Duration::from_secs(10)).success());
+        assert_eq!(server.received_inputs(), expected);
+    }
+
+    /// A viewer that sends the person's own key repeats (`OwnRepeats`) has
+    /// each control lease's screen asked to repeat its keys only when told,
+    /// and hears before the grant whether it agreed. Only a screen that
+    /// agreed gets the repeats: one that repeats by its own timer would type
+    /// each repeat twice, and an app_server from before `Request::OwnRepeats`
+    /// refuses the whole batch at the first, a release in it too. Every new
+    /// connection asks again. A viewer that hasn't said so leaves the screen
+    /// repeating as before.
+    #[test]
+    fn a_screen_stream_passes_the_persons_repeats_only_to_a_screen_that_took_them() {
+        use serde_json::json;
+
+        let (_fixture, dir) = super::scratch::new("own-repeats");
+        let rt = dir.join("run");
+        std::fs::create_dir_all(&rt).unwrap();
+        let mut protocol = Command::new(HELPER);
+        protocol.args(["screen", "--protocol"]).env("HOME", dir.join("home")).env("XDG_RUNTIME_DIR", &rt).env("XDG_STATE_HOME", dir.join("state")).env("OLO_HOST_DESKTOP", dir.join("desktop"));
+        let protocol: serde_json::Value = serde_json::from_slice(&super::output_within(protocol, Duration::from_secs(10)).stdout).unwrap();
+        assert!(protocol["capabilities"].as_array().unwrap().iter().any(|cap| cap == "own-repeats"));
+        let sock = rt.join("qa.sock");
+        let mut stub = SessionStub::start("qa");
+        let server = FakeAppServer::start_in(&mut stub, sock.clone(), 128, 64, make_rgba(128, 64, 3));
+        server.own_repeats.store(true, Ordering::SeqCst);
+        write_screen_json(&rt, "qa", stub.pid(), &sock, 128, 64);
+        let mut child = super::Session(spawn_stream(&dir, "qa"));
+        let mut stdin = child.0.stdin.take().unwrap();
+        let rx = server_msg_channel(child.0.stdout.take().unwrap());
+        let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), Some(ServerMsg::Frame { .. })));
+        let key = |key: u32, pressed: bool| json!({"type":"key","key":key,"pressed":pressed});
+        let repeat = |key: u32| json!({"type":"repeat","key":key});
+        let input = |events: &[serde_json::Value]| ClientMsg::Input { json_events: serde_json::to_string(events).unwrap() };
+        let control = |on: bool, seq: u64| ClientMsg::ControlSeq { on, seq };
+        let mut say = |msg: ClientMsg| write_client_msg(&mut stdin, &msg).unwrap();
+
+        // Before the viewer says it sends repeats, the screen isn't asked.
+        say(control(true, 1));
+        assert_eq!(next(), Some(ServerMsg::Control { held: true, seq: 1, reason: None }));
+        let mut expected = vec![key(30, true), key(30, false)];
+        say(input(&expected));
+        assert_eq!(server.wait_inputs(expected.len(), Duration::from_secs(5)), expected);
+        say(control(false, 2));
+        assert_eq!(next(), Some(ServerMsg::Control { held: false, seq: 2, reason: None }));
+
+        // A screen that agrees gets them.
+        say(ClientMsg::OwnRepeats);
+        say(control(true, 3));
+        assert_eq!(next(), Some(ServerMsg::RepeatsOwned { owned: true }));
+        assert_eq!(next(), Some(ServerMsg::Control { held: true, seq: 3, reason: None }));
+        expected.push(json!({"type":"own_repeats"}));
+        let held = [key(30, true), repeat(30), key(30, false)];
+        say(input(&held));
+        expected.extend(held.iter().cloned());
+        assert_eq!(server.wait_inputs(expected.len(), Duration::from_secs(5)), expected);
+
+        // The connection is lost, and the new one's screen refuses.
+        server.own_repeats.store(false, Ordering::SeqCst);
+        server.set_drop_after_synthetic(true);
+        say(input(&[key(31, true)]));
+        expected.push(key(31, true));
+        assert_eq!(server.wait_inputs(expected.len(), Duration::from_secs(5)), expected);
+        say(input(&[repeat(31), key(31, false)]));
+        assert_eq!(next(), Some(ServerMsg::RepeatsOwned { owned: false }));
+        expected.push(key(31, false));
+        assert_eq!(server.wait_inputs(expected.len(), Duration::from_secs(5)), expected);
+        say(control(false, 4));
+        assert_eq!(next(), Some(ServerMsg::Control { held: false, seq: 4, reason: None }));
+
+        // A screen that refuses from the start repeats the keys itself.
+        say(control(true, 5));
+        assert_eq!(next(), Some(ServerMsg::RepeatsOwned { owned: false }));
+        assert_eq!(next(), Some(ServerMsg::Control { held: true, seq: 5, reason: None }));
+        say(input(&held));
+        expected.extend([key(30, true), key(30, false)]);
+        assert_eq!(server.wait_inputs(expected.len(), Duration::from_secs(5)), expected);
+        say(control(false, 6));
+        assert_eq!(next(), Some(ServerMsg::Control { held: false, seq: 6, reason: None }));
         drop(stdin);
         assert!(wait_child_timeout(&mut child.0, Duration::from_secs(10)).success());
         assert_eq!(server.received_inputs(), expected);

@@ -312,6 +312,8 @@ pub struct Interactivity {
     /// keys), wherever the keyboard is in the window.
     pub(crate) window_key_down: SmallVec<[Listener<KeyDownEvent>; 1]>,
     pub(crate) focus_changed: SmallVec<[Listener<bool>; 1]>,
+    /// The window got the keyboard or lost it (`on_window_activated`).
+    pub(crate) window_activated: SmallVec<[Listener<bool>; 1]>,
     /// It takes typing while it has the keyboard.
     pub(crate) text_input: Option<Listener<TextInputEvent>>,
     /// What the typing is for, as the input method is told.
@@ -413,7 +415,12 @@ impl Interactivity {
 
     pub(crate) fn hears_window(&self) -> bool {
         self.default_key
-            || !(self.window_mouse_down.is_empty() && self.window_mouse_up.is_empty() && self.window_mouse_move.is_empty() && self.mouse_up_out.is_empty() && self.window_key_down.is_empty())
+            || !(self.window_mouse_down.is_empty()
+                && self.window_mouse_up.is_empty()
+                && self.window_mouse_move.is_empty()
+                && self.mouse_up_out.is_empty()
+                && self.window_key_down.is_empty()
+                && self.window_activated.is_empty())
     }
 }
 
@@ -971,6 +978,19 @@ pub trait InteractiveElement: Sized {
     /// left it: true while it's there.
     fn on_focus_changed(mut self, listener: impl Fn(&bool, &mut WindowCx) + 'static) -> Self {
         self.interactivity().focus_changed.push(Rc::new(listener));
+        self
+    }
+
+    /// Its window got the keyboard (true) or lost it (false), to another
+    /// window or to a menu of its own. The window's own view is told the
+    /// same (`View::window_activated`); this tells an element anywhere in
+    /// the window, while the element shows. What the element holds down
+    /// while the keyboard is there is let go of here, because the person's
+    /// releases go where the keyboard went: an Agent Screen's pane lets go
+    /// of the keys it pressed on the screen, in whatever app's window shows
+    /// it. The keyboard moving within the window is `on_focus_changed`.
+    fn on_window_activated(mut self, listener: impl Fn(&bool, &mut WindowCx) + 'static) -> Self {
+        self.interactivity().window_activated.push(Rc::new(listener));
         self
     }
 

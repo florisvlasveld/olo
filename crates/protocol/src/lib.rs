@@ -978,10 +978,22 @@ pub enum Request {
     /// connection can hold up to 256 inputs at once. An ordinary tool
     /// can still press on one connection and release on another.
     OwnInput,
-    /// End this connection's `OwnInput` and acknowledge the releases
-    /// before another controller can take over the screen. Only an
-    /// older server that rejects this request needs explicit releases.
+    /// End this connection's `OwnInput` (and its `OwnRepeats`) and
+    /// acknowledge the releases before another controller can take over
+    /// the screen. Only an older server that rejects this request needs
+    /// explicit releases.
     ReleaseInput,
+    /// The keys this connection presses repeat only when it says so
+    /// ([`SyntheticEvent::Repeat`]), never by app_server's own timer, for
+    /// as long as the connection lasts. For a viewer that sends on a
+    /// person's keys (an Agent Screen's), whose own compositor knows when
+    /// each key is let go: a release that reaches this app_server late
+    /// then leaves the key down longer and types nothing more. Keyboards
+    /// of wl_keyboard version 9 and under (Chrome) repeat by their own
+    /// timers still, as they do on the person's own desktop. An
+    /// app_server from before it refuses the request, and repeats those
+    /// keys itself as before.
+    OwnRepeats,
     /// A program may control the computer (olo-portal only: its
     /// RemoteDesktop portal, once the person has said yes): the next
     /// libei connection olo-portal makes to app_server's EIS socket
@@ -1243,6 +1255,14 @@ pub enum SyntheticEvent {
     /// the keyboard's layout, with Shift (or AltGr) as that takes; one
     /// the layout has no key for is typed as it's pressed.
     Keysym { keysym: u32, pressed: bool },
+    /// One repeat of `key` (an evdev code, as [`Self::Key`]), sent to its
+    /// window as app_server's own repeat of a key held down is: from a
+    /// connection whose keys repeat when it says so
+    /// ([`Request::OwnRepeats`]), for a key it holds. Nothing where `key`
+    /// isn't the key that would repeat now (let go already, or another
+    /// pressed since). An app_server from before it refuses the request
+    /// whole.
+    Repeat { key: u32 },
 }
 
 /// Remote control ([`Request::RemoteControl`]): the devices, as the

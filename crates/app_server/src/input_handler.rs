@@ -2822,6 +2822,12 @@ impl<BackendData: Backend> AnvilState<BackendData> {
             self.presence_changed(olo_system::presence::Presence { present, attentive });
             return true;
         }
+        // (A repeat of a key held, made as the timer's repeats are: no new
+        // input, so no activity counted and nothing woken for it.)
+        if let S::Repeat { key } = event {
+            self.key_repeat_asked(key);
+            return true;
+        }
         if !deliverable(&event, |window| crate::render::content_origin(&self.space, window).is_some()) {
             return false;
         }
@@ -2883,7 +2889,7 @@ impl<BackendData: Backend> AnvilState<BackendData> {
         let pointer = self.pointer.clone();
         match event {
             // (Taken in `synthetic_input`, before anything wakes.)
-            S::Presence { .. } => {}
+            S::Presence { .. } | S::Repeat { .. } => {}
             S::MoveBy { dx, dy } => {
                 let from = pointer.current_location();
                 let to = self.kept_on_screens(from, from + Point::from((dx, dy)));
@@ -3709,6 +3715,10 @@ pub(crate) mod touch_input_tests;
 #[cfg(all(test, feature = "udev"))]
 #[path = "held_key_tests.rs"]
 mod held_key_tests;
+
+#[cfg(all(test, feature = "udev"))]
+#[path = "key_repeat_tests.rs"]
+mod key_repeat_tests;
 
 #[cfg(all(test, feature = "udev"))]
 #[path = "bundle_input_tests.rs"]

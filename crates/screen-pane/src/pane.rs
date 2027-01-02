@@ -1120,8 +1120,7 @@ impl PaneState {
             return (false, None);
         }
         let was_controlling = self.controlling;
-        let mut up: Vec<SyntheticEvent> = self.down.drain(..).map(|(_, key)| SyntheticEvent::Key { key, pressed: false }).collect();
-        up.extend(MODIFIERS.iter().zip(self.held).filter(|(_, held)| *held).map(|(&key, _)| SyntheticEvent::Key { key, pressed: false }));
+        let mut up = self.keys_let_go();
         up.extend(self.pressed.drain().map(|button| SyntheticEvent::Button { button, pressed: false }));
         let mut source = self.controlled_source.take();
         if let Some(attempt) = self.local_control_attempt.take()
@@ -1130,7 +1129,6 @@ impl PaneState {
         {
             local.cancel_control_attempt(attempt);
         }
-        self.held = [false; 3];
         self.controlling = false;
         self.control_pending = false;
         self.joined_clipboard = None;
@@ -1143,6 +1141,26 @@ impl PaneState {
             let _ = source.release_control(up);
         }
         was_controlling
+    }
+
+    /// The releases of the keys and modifiers the pane holds pressed on
+    /// the screen, forgotten here.
+    fn keys_let_go(&mut self) -> Vec<SyntheticEvent> {
+        let mut up: Vec<SyntheticEvent> = self.down.drain(..).map(|(_, key)| SyntheticEvent::Key { key, pressed: false }).collect();
+        up.extend(MODIFIERS.iter().zip(self.held).filter(|(_, held)| *held).map(|(&key, _)| SyntheticEvent::Key { key, pressed: false }));
+        self.held = [false; 3];
+        up
+    }
+
+    /// The keyboard left the picture, for another part of its window or
+    /// with the window (a click in another, ⌘Tab, a menu). The person's
+    /// releases go where the keyboard went, so the keys and modifiers the
+    /// pane pressed on the screen are let go of here. It goes on
+    /// controlling; the next key presses the modifiers held then
+    /// (`sync_modifiers`).
+    fn keyboard_left(&mut self) {
+        let up = self.keys_let_go();
+        self.send_input(up);
     }
 
     /// Send `events` to the screen being controlled.
@@ -1172,20 +1190,30 @@ impl PaneState {
             return false;
         }
         if !pressed {
-            // The same key can come up with a different name. Punctuation
-            // also omits Shift, which has its own release event.
-            let sent = evdev(&k.key);
-            if let Some(i) = self.down.iter().position(|&(place, code)| place == physical && (place.is_some() || sent == Some(code))) {
+            if let Some(i) = self.sent_at(k, physical) {
                 let (_, key) = self.down.remove(i);
                 self.send_input(vec![SyntheticEvent::Key { key, pressed: false }]);
             }
             return true;
         }
+        // The first key of a character that two make (^ and e) types nothing.
+        if k.composing {
+            return true;
+        }
         // (Where a screen takes no text, the key is pressed by its place.)
         let text = only_as_text(k).zip(self.source.clone().filter(|s| s.takes_text()));
-        // The screen repeats a key held itself. The first key of a character
-        // that two make (^ and e) types nothing.
-        if k.composing || (held && text.is_none()) {
+        // The person's own desktop knows when a held key is let go, so it
+        // says when the key repeats. Each repeat goes on as the key its
+        // press sent, to a screen that waits for them (`forwards_repeats`).
+        // Any other screen repeats the key itself from when the press
+        // reached it, and a release that came late typed the key again.
+        if held && text.is_none() {
+            if let Some(i) = self.sent_at(k, physical)
+                && self.source.as_ref().is_some_and(|s| s.forwards_repeats())
+            {
+                let key = self.down[i].1;
+                self.send_input(vec![SyntheticEvent::Repeat { key }]);
+            }
             return true;
         }
         let mut out = Vec::new();
@@ -1219,6 +1247,15 @@ impl PaneState {
         }
         self.send_input(out);
         true
+    }
+
+    /// The place in `down` of the key that `k` lets go of or repeats (at
+    /// `physical`), the key its press sent.
+    fn sent_at(&self, k: &Keystroke, physical: Option<u32>) -> Option<usize> {
+        // The same key can come up with a different name. Punctuation
+        // also omits Shift, which has its own release event.
+        let sent = evdev(&k.key);
+        self.down.iter().position(|&(place, code)| place == physical && (place.is_some() || sent == Some(code)))
     }
 
     fn handle_modifiers(&mut self, modifiers: &Modifiers) -> bool {
@@ -3799,6 +3836,19 @@ impl ScreenPane {
                     cx.stop_propagation();
                 }
             }))
+            // When the keyboard leaves the picture, within its window or
+            // with it, the person's releases go elsewhere, so what the
+            // picture pressed on the screen is let go of (`keyboard_left`).
+            .on_focus_changed(cx.listener(|p: &mut ScreenPane, focused: &bool, _| {
+                if !*focused {
+                    p.state.keyboard_left();
+                }
+            }))
+            .on_window_activated(cx.listener(|p: &mut ScreenPane, active: &bool, _| {
+                if !*active {
+                    p.state.keyboard_left();
+                }
+            }))
             .child(&self.live)
             .children(well_overlay)
             .child(input);
@@ -4929,6 +4979,10 @@ mod tests {
         give_queries: Option<TestQuery<moving::Outcome>>,
         history_callbacks: Option<mpsc::Sender<HistoryCallback>>,
         live_callbacks: Option<mpsc::Sender<LiveCallback>>,
+        /// Each batch of input, as it is sent.
+        inputs_told: Option<mpsc::Sender<Vec<SyntheticEvent>>>,
+        /// Its screen took `OwnRepeats` (`ScreenSource::forwards_repeats`).
+        repeats: bool,
     }
 
     impl MockSource {
@@ -4949,7 +5003,18 @@ mod tests {
                 owner: None,
                 capabilities: PaneCapabilities::local(name),
             };
-            Arc::new(MockSource { id, info: Mutex::new(info), log: Arc::default(), allow_clipboard: true, workspace_queries: None, give_queries: None, history_callbacks: None, live_callbacks: None })
+            Arc::new(MockSource {
+                id,
+                info: Mutex::new(info),
+                log: Arc::default(),
+                allow_clipboard: true,
+                workspace_queries: None,
+                give_queries: None,
+                history_callbacks: None,
+                live_callbacks: None,
+                inputs_told: None,
+                repeats: false,
+            })
         }
 
         fn remote_running(host_id: &str, host_label: &str, name: &str, can_control: bool, reason: Option<&str>) -> Arc<MockSource> {
@@ -4972,7 +5037,18 @@ mod tests {
                 owner: None,
                 capabilities: caps,
             };
-            Arc::new(MockSource { id, info: Mutex::new(info), log: Arc::default(), allow_clipboard: false, workspace_queries: None, give_queries: None, history_callbacks: None, live_callbacks: None })
+            Arc::new(MockSource {
+                id,
+                info: Mutex::new(info),
+                log: Arc::default(),
+                allow_clipboard: false,
+                workspace_queries: None,
+                give_queries: None,
+                history_callbacks: None,
+                live_callbacks: None,
+                inputs_told: None,
+                repeats: false,
+            })
         }
     }
 
@@ -4996,11 +5072,17 @@ mod tests {
             Ok(())
         }
         fn send_input(&self, events: Vec<SyntheticEvent>) {
+            if let Some(told) = &self.inputs_told {
+                let _ = told.send(events.clone());
+            }
             self.log.lock().unwrap().inputs.push(events);
         }
         fn takes_text(&self) -> bool {
             // (As the clipboard's: a screen of this computer.)
             self.allow_clipboard
+        }
+        fn forwards_repeats(&self) -> bool {
+            self.repeats
         }
         fn send_text(&self, text: String) {
             let mut log = self.log.lock().unwrap();
@@ -5942,7 +6024,8 @@ mod tests {
         // Press Ctrl+A and mouse button down, plus a wheel scroll.
         let ctrl = Modifiers { control: true, ..Default::default() };
         assert!(pane.handle_key(&keystroke("a", ctrl), true, false, None));
-        // Held repeat is suppressed (screen repeats keys itself).
+        // Held repeat is suppressed (this screen repeats keys itself,
+        // `forwards_repeats` false).
         assert!(pane.handle_key(&keystroke("a", ctrl), true, true, None));
         assert!(pane.handle_pointer_button(50.0, 60.0, screens::LEFT, true));
         assert!(pane.handle_scroll(50.0, 60.0, ScrollDelta::Lines(Point { x: 0.0, y: -2.0 })));
@@ -6105,6 +6188,108 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A key held on a screen that takes the person's repeats repeats there
+    /// when their own desktop repeats it, as the key its press sent, and
+    /// stops with their release. A screen that repeats held keys itself is
+    /// sent none. (Faults: the screen repeated a held key from when the
+    /// press reached it, so a release that came late typed the key again;
+    /// and a repeat sent to an older screen was refused with the release
+    /// beside it.)
+    #[test]
+    fn a_held_key_repeats_on_the_screen_when_the_persons_desktop_repeats_it() {
+        let key = |pressed| SyntheticEvent::Key { key: 30, pressed };
+        for repeats in [false, true] {
+            let mut source = MockSource::local_running("agent");
+            Arc::get_mut(&mut source).unwrap().repeats = repeats;
+            let mut pane = PaneState::new(Tab::Live);
+            pane.set_source(Some(source.clone()));
+            assert_eq!(pane.take_control(), Ok(ControlAcquire::Acquired));
+            let a = keystroke("a", Modifiers::default());
+            for held in [false, true, true] {
+                pane.handle_key(&a, true, held, Some(30));
+            }
+            pane.handle_key(&a, false, false, Some(30));
+            let sent: Vec<SyntheticEvent> = source.log.lock().unwrap().inputs.iter().flatten().cloned().collect();
+            let repeat = SyntheticEvent::Repeat { key: 30 };
+            let expected = if repeats { vec![key(true), repeat.clone(), repeat, key(false)] } else { vec![key(true), key(false)] };
+            assert_eq!(sent, expected, "the screen takes the person's repeats: {repeats}");
+        }
+    }
+
+    /// The keyboard leaving the picture of a screen being controlled, for
+    /// another part of its window or with the window, lets go of the key and
+    /// the Shift the picture pressed on the screen, once: the person's
+    /// releases may go elsewhere then. The pane is in another app's window,
+    /// as in Armada and the Screen viewer, whose own view alone is told
+    /// that the window lost the keyboard. (Fault: a key held as the person
+    /// clicked the viewer's sidebar or another window stayed down on the
+    /// screen, repeating, and Shift stayed down there, so a click on the
+    /// screen became a Shift-click.)
+    #[test]
+    fn the_keyboard_leaving_the_picture_lets_go_of_what_it_held() {
+        struct Host {
+            pane: Child<ScreenPane>,
+        }
+        impl View for Host {
+            type Message = ();
+            fn body(&mut self, _: &mut Cx<Self>) -> Element {
+                div().size_full().child(&self.pane).into_any_element()
+            }
+        }
+        fn in_pane(window: &olo_kit::WindowHandle<Host>, change: impl FnOnce(&mut ScreenPane, &mut Cx<ScreenPane>) + Send + 'static) {
+            olo_kit::lint::drawn(window, move |cx| cx.update_main_view(|host: &mut Host, cx| host.pane.update(cx, change)).unwrap());
+        }
+        let test = concat!(module_path!(), "::the_keyboard_leaving_the_picture_lets_go_of_what_it_held");
+        if crate::private_test_process(test, "pane-leave-") {
+            return;
+        }
+        let _lint = olo_kit::lint::Lint::new();
+        let (told, inputs) = mpsc::channel();
+        let mut source = MockSource::local_running("work");
+        Arc::get_mut(&mut source).unwrap().inputs_told = Some(told);
+        let window = olo_kit::open_window(olo_kit::WindowOptions::new("Control", 800.0, 540.0), |cx| Host { pane: cx.new_view(|cx| ScreenPane::new(Tab::Live, cx)) });
+        in_pane(&window, move |pane, cx| {
+            pane.set_source(Some(source), cx);
+            pane.live.update(cx, |live, cx| live.set_shot(Arc::new(Shot { size: [1, 1], rgba: vec![255; 4] }), cx));
+            pane.take_control(cx);
+        });
+        let mods = |shift| Modifiers { shift, ..Default::default() };
+        let shift = move |held| ModifiersChangedEvent { modifiers: mods(held), capslock: Default::default() };
+        let press = move |name: &str, held| KeyDownEvent { keystroke: keystroke(name, mods(held)), is_held: false };
+        let release = move |name: &str, held| KeyUpEvent { keystroke: keystroke(name, mods(held)) };
+        let key = |key, pressed| SyntheticEvent::Key { key, pressed };
+        let next = || inputs.recv_timeout(olo_kit::lint::HANG_GUARD).expect("input for the screen");
+        for with_window in [false, true] {
+            olo_kit::lint::drawn(&window, move |cx| {
+                cx.headless_key_event(shift(true));
+                cx.headless_key_event(press("a", true))
+            });
+            assert_eq!(next(), [key(42, true)]);
+            assert_eq!(next(), [key(30, true)]);
+            // (The keyboard given to the viewer's sidebar, or to another
+            // window.)
+            olo_kit::lint::drawn(&window, move |cx| if with_window { cx.headless_active(false) } else { cx.blur() });
+            assert_eq!(next(), [key(30, false), key(42, false)], "the keyboard left with the window: {with_window}");
+            // Back, with the person's releases of A and Shift after it: the
+            // next key goes on its own.
+            if with_window {
+                olo_kit::lint::drawn(&window, |cx| cx.headless_active(true));
+            } else {
+                in_pane(&window, |pane, cx| pane.live_focus.focus(cx));
+            }
+            olo_kit::lint::drawn(&window, move |cx| {
+                cx.headless_key_event(release("a", true));
+                cx.headless_key_event(shift(false));
+                cx.headless_key_event(press("b", false));
+                cx.headless_key_event(release("b", false))
+            });
+            assert_eq!(next(), [key(48, true)], "a key or Shift was let go of twice (the keyboard left with the window: {with_window})");
+            assert_eq!(next(), [key(48, false)]);
+        }
+        in_pane(&window, |pane, cx| pane.stop_controlling(cx));
+        window.close();
     }
 
     /// Take Control's keys changed to ⌘[, which no key types on a BÉPO
@@ -6360,6 +6545,8 @@ mod tests {
             give_queries: None,
             history_callbacks: None,
             live_callbacks: None,
+            inputs_told: None,
+            repeats: false,
         }));
         let mut pane = PaneState::new(Tab::History);
         pane.set_source(Some(refusing));
@@ -6505,6 +6692,8 @@ mod tests {
             give_queries: None,
             history_callbacks: None,
             live_callbacks: None,
+            inputs_told: None,
+            repeats: false,
         }));
         let mut pane = PaneState::new(Tab::History);
         pane.set_source(Some(remote));
@@ -6613,6 +6802,8 @@ mod tests {
             give_queries: None,
             history_callbacks: None,
             live_callbacks: None,
+            inputs_told: None,
+            repeats: false,
         }));
         let mut pane = PaneState::new(Tab::Live);
         pane.set_source(Some(remote.clone()));

@@ -1825,6 +1825,7 @@ impl<B: Backend> AnvilState<B> {
         self.roster_closed(conn);
         self.input_closed(conn);
         self.ipc.put_down.closed(conn);
+        self.key_repeat_forget(conn);
         let before = self.power.keep_awake.len();
         self.power.keep_awake.retain(|(c, _)| !std::rc::Rc::ptr_eq(c, conn));
         if self.power.keep_awake.len() != before {

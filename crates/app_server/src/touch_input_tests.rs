@@ -187,6 +187,11 @@ struct Client {
     keys: Vec<u32>,
     /// Each key that went down or came up (true: down).
     strokes: Vec<(u32, bool)>,
+    /// Binds the seat at version 10, so app_server repeats the keys it
+    /// holds (`key_repeat`), as the kit's client does.
+    takes_repeats: bool,
+    /// Each repeat app_server sent it of a key held.
+    repeats: Vec<u32>,
     /// Whether the last of its requests for the keyboard was granted.
     /// Each time it was told that it captures the keyboard, or no longer.
     captured: Vec<bool>,
@@ -264,7 +269,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Client {
                 "zwp_virtual_keyboard_manager_v1" => c.virtual_keyboards = Some(registry.bind(name, 1, qh, ())),
                 "zxdg_decoration_manager_v1" if c.frame => c.manager = Some(registry.bind(name, 1, qh, ())),
                 "org_kde_kwin_server_decoration_manager" => c.kde = Some(registry.bind(name, 1, qh, ())),
-                "wl_seat" => c.seat = Some(registry.bind(name, version.min(5), qh, ())),
+                "wl_seat" => c.seat = Some(registry.bind(name, version.min(if c.takes_repeats { 10 } else { 5 }), qh, ())),
                 "zwp_pointer_constraints_v1" => c.constraints = Some(registry.bind(name, 1, qh, ())),
                 "zwp_tablet_manager_v2" => c.tablets = Some((registry.clone(), name)),
                 "zwp_pointer_gestures_v1" => c.gestures = Some(registry.bind(name, 1, qh, ())),
@@ -332,6 +337,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Client {
                 assert!(c.pending_command.is_none());
                 c.command_focus = None;
             }
+            wl_keyboard::Event::Key { key, state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Repeated), .. } => c.repeats.push(key),
             wl_keyboard::Event::Key { serial, key, state, .. } => {
                 if state == wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed) {
                     c.key_press = Some(serial);
@@ -916,6 +922,13 @@ impl Window {
         Self::open(rig, n, true, true)
     }
 
+    /// Framed, with a keyboard of version 10: app_server repeats the keys
+    /// it holds (`key_repeat`), as it does the kit's. Left where
+    /// app_server placed it.
+    pub(super) fn framed_taking_repeats(rig: &mut Rig, n: i32) -> Self {
+        Self::map_client(rig, n, ClientState::default(), Client { frame: true, takes_repeats: true, ..Client::default() }, None).0
+    }
+
     /// Asks to be moved by its last touch down, as an app's own title bar
     /// does.
     pub(super) fn ask_move(&mut self, rig: &mut Rig) {
@@ -1362,6 +1375,13 @@ impl Window {
     pub(super) fn take_strokes(&mut self, rig: &mut Rig) -> Vec<(u32, bool)> {
         self.sync(rig);
         std::mem::take(&mut self.client.strokes)
+    }
+
+    /// Each repeat of a key held it was sent since this was last asked
+    /// (a keyboard of version 10's: `framed_taking_repeats`).
+    pub(super) fn take_repeats(&mut self, rig: &mut Rig) -> Vec<u32> {
+        self.sync(rig);
+        std::mem::take(&mut self.client.repeats)
     }
 
     /// What it was told of capturing the keyboard since this was last

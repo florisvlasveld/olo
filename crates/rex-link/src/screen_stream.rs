@@ -29,7 +29,12 @@
 //!   explicit `{"type":"ok"}` replies for committing releases, never retries a
 //!   non-idempotent batch after write, coalesces consecutive `move` events, and
 //!   marks capture dirty on applied pointer moves so cursor-only motion updates
-//!   even over static surfaces.
+//!   even over static surfaces. For a viewer that sends the person's own key
+//!   repeats (`ClientMsg::OwnRepeats`), each Take Control opens the lease's
+//!   input connection and asks the screen to repeat its keys only when told
+//!   (`Request::OwnRepeats`); the viewer hears the answer before the grant
+//!   (`ServerMsg::RepeatsOwned`). Every new connection asks again, and the
+//!   viewer's `repeat` events never reach a screen that refused.
 //! - **Signal watcher thread:** blocks `SIGTERM`/`SIGINT`/`SIGHUP` into a
 //!   `signalfd`; `trigger_stop()` writes a broadcast byte to `stop_wr` (never
 //!   drained) so blocked non-blocking stdout writes abort immediately and full
@@ -379,6 +384,10 @@ struct Shared {
     paint_closer: Mutex<Option<UnixStream>>,
     input_q: Mutex<InputQueue>,
     input_cvar: Condvar,
+    /// The viewer sends the person's own key repeats (`ClientMsg::OwnRepeats`,
+    /// before its first Take Control): each Take Control asks the screen to
+    /// repeat the lease's keys only when told.
+    viewer_repeats: AtomicBool,
     session_pid: i32,
     launch_token: Option<[u8; 16]>,
     screen_name: String,
@@ -586,6 +595,9 @@ struct IpcConn {
     writer: UnixStream,
     reader: BufReader<UnixStream>,
     line: String,
+    /// The compositor repeats this connection's keys only when told
+    /// (`Request::OwnRepeats` answered `ok`).
+    owns_repeats: bool,
 }
 
 enum RequestErr {
@@ -600,7 +612,7 @@ impl IpcConn {
     fn connect_verified_cancellable(path: &Path, session_pid: i32, screen_name: &str, timeout: Duration, stop_rd: Option<i32>) -> io::Result<Self> {
         let stream = connect_verified_socket_cancellable(path, session_pid, screen_name, timeout, stop_rd)?;
         let reader = BufReader::new(stream.try_clone()?);
-        Ok(Self { writer: stream, reader, line: String::new() })
+        Ok(Self { writer: stream, reader, line: String::new(), owns_repeats: false })
     }
 
     fn set_timeout(&mut self, timeout: Duration) {
@@ -789,6 +801,10 @@ fn is_valid_synthetic_event(ev: &Value) -> bool {
         // Finding 48: accept discrete mouse-wheel notches (`SyntheticEvent::Wheel`).
         Some("wheel") => i32_field("dx") && i32_field("dy"),
         Some("key") => u32_field("key") && ev.get("pressed").and_then(Value::as_bool).is_some(),
+        // One repeat of a held key, from a viewer that sends the person's own
+        // (`SyntheticEvent::Repeat`). Dropped before a screen that didn't
+        // agree to repeat this connection's keys only when told.
+        Some("repeat") => u32_field("key"),
         Some("button") => u32_field("button") && ev.get("pressed").and_then(Value::as_bool).is_some(),
         Some("keysym") => u32_field("keysym") && ev.get("pressed").and_then(Value::as_bool).is_some(),
         Some("touch") => {
@@ -1036,38 +1052,72 @@ enum SyntheticSendOutcome {
     ReplyLost,
 }
 
+fn is_repeat(ev: &Value) -> bool {
+    ev.get("type").and_then(Value::as_str) == Some("repeat")
+}
+
+/// Open the input connection to the screen's compositor. Where `repeats` is
+/// set, its keys are to repeat only when the viewer says so: a compositor
+/// that refuses (one from before `Request::OwnRepeats`) clears it, and
+/// repeats the keys itself from then on.
+fn open_input_conn(shared: &Shared, target: &Path, timeout: Duration, repeats: &mut bool) -> Option<IpcConn> {
+    let mut fresh = IpcConn::connect_verified_cancellable(target, shared.session_pid, &shared.screen_name, timeout, Some(shared.stop_rd.raw())).ok()?;
+    fresh.set_timeout(timeout);
+    // What this connection presses is its own: the screen's
+    // compositor lets go of whatever is still down when the
+    // connection ends, however it ends (`Request::OwnInput`).
+    // This helper lets go itself at an orderly end, but killed
+    // outright it can't, and a key stayed down in a host's
+    // screen with nobody to let it go (a code review,
+    // 2026-11-27). A compositor that doesn't know the request
+    // answers with an error: as it was.
+    if matches!(fresh.request(br#"{"type":"own_input"}"#), Err(RequestErr::WriteFailed | RequestErr::ReplyFailed)) {
+        return None;
+    }
+    // Asked before the connection presses anything, so the screen's
+    // own timer never starts on a key the viewer repeats.
+    if *repeats {
+        match fresh.request(br#"{"type":"own_repeats"}"#) {
+            Ok(reply) if reply["type"] == "ok" => fresh.owns_repeats = true,
+            Ok(_) => *repeats = false,
+            Err(_) => return None,
+        }
+    }
+    Some(fresh)
+}
+
 /// Send one synthetic event batch, distinguishing confirmed acceptance,
 /// explicit rejection, pre-delivery write error, and ambiguous lost reply.
-fn send_synthetic_batch(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, batch: &[Value], timeout: Duration) -> SyntheticSendOutcome {
+/// `repeats`: the lease's keys repeat only when the viewer says so (cleared
+/// where a new connection's compositor refuses).
+fn send_synthetic_batch(conn: &mut Option<(PathBuf, IpcConn)>, shared: &Shared, batch: &[Value], timeout: Duration, repeats: &mut bool) -> SyntheticSendOutcome {
     if batch.is_empty() {
         return SyntheticSendOutcome::Accepted;
     }
-    let Ok(req_bytes) = serde_json::to_vec(&json!({ "type": "synthetic", "events": batch })) else {
-        return SyntheticSendOutcome::Rejected;
-    };
     let target = shared.socket_path.lock().unwrap_or_else(|e| e.into_inner()).clone();
     for attempt in 0..2 {
         let had_existing = conn.as_ref().is_some_and(|(p, _)| *p == target);
         if !had_existing {
-            let cancel_fd = Some(shared.stop_rd.raw());
-            *conn = IpcConn::connect_verified_cancellable(&target, shared.session_pid, &shared.screen_name, timeout, cancel_fd).ok().map(|c| (target.clone(), c));
-            // What this connection presses is its own: the screen's
-            // compositor lets go of whatever is still down when the
-            // connection ends, however it ends (`Request::OwnInput`).
-            // This helper lets go itself at an orderly end, but killed
-            // outright it can't, and a key stayed down in a host's
-            // screen with nobody to let it go (a code review,
-            // 2026-11-27). A compositor that doesn't know the request
-            // answers with an error: as it was.
-            if let Some((_, fresh)) = conn.as_mut() {
-                fresh.set_timeout(timeout);
-                if matches!(fresh.request(br#"{"type":"own_input"}"#), Err(RequestErr::WriteFailed | RequestErr::ReplyFailed)) {
-                    *conn = None;
-                }
-            }
+            *conn = open_input_conn(shared, &target, timeout, repeats).map(|c| (target.clone(), c));
         }
         let Some((_, c)) = conn.as_mut() else {
             return SyntheticSendOutcome::WriteFailed;
+        };
+        // A compositor that repeats this connection's keys by its own
+        // timer would repeat each key twice with the viewer's repeats,
+        // and one from before them refuses the whole batch at the first
+        // (a release in it too).
+        let sent = if c.owns_repeats || !batch.iter().any(is_repeat) {
+            serde_json::to_vec(&json!({ "type": "synthetic", "events": batch }))
+        } else {
+            let kept: Vec<&Value> = batch.iter().filter(|ev| !is_repeat(ev)).collect();
+            if kept.is_empty() {
+                return SyntheticSendOutcome::Accepted;
+            }
+            serde_json::to_vec(&json!({ "type": "synthetic", "events": kept }))
+        };
+        let Ok(req_bytes) = sent else {
+            return SyntheticSendOutcome::Rejected;
         };
         c.set_timeout(timeout);
         if shared.stats_on {
@@ -1160,6 +1210,9 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
             let mut conn: Option<(PathBuf, IpcConn)> = None;
             let mut held = HeldInputs::default();
             let mut controlling = false;
+            // The lease's keys repeat only when the viewer says so: what the
+            // viewer was told last (`ServerMsg::RepeatsOwned`).
+            let mut lease_repeats = false;
 
             let do_release = |controlling: &mut bool, conn: &mut Option<(PathBuf, IpcConn)>, held: &mut HeldInputs, control: &mut ControlGuard, seq: u64, reason: Option<String>, notify: bool| {
                 let was = *controlling;
@@ -1245,6 +1298,9 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                 match cmd {
                     InputCmd::TakeControl { seq } => {
                         if controlling {
+                            if shared.viewer_repeats.load(Ordering::Acquire) {
+                                let _ = shared.send_server(&ServerMsg::RepeatsOwned { owned: lease_repeats });
+                            }
                             let _ = shared.send_server(&ServerMsg::Control { held: true, seq, reason: None });
                         } else {
                             held.clear();
@@ -1256,6 +1312,17 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                                         s.controlling = true;
                                         shared.cvar.notify_all();
                                     }
+                                    lease_repeats = false;
+                                    if shared.viewer_repeats.load(Ordering::Acquire) {
+                                        // Asked now, on the connection the lease's
+                                        // input goes through, so the grant can say
+                                        // who repeats its keys.
+                                        lease_repeats = true;
+                                        let target = shared.socket_path.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                                        conn = open_input_conn(&shared, &target, Duration::from_secs(5), &mut lease_repeats).map(|c| (target, c));
+                                        lease_repeats &= conn.is_some();
+                                        let _ = shared.send_server(&ServerMsg::RepeatsOwned { owned: lease_repeats });
+                                    }
                                     let _ = shared.send_server(&ServerMsg::Control { held: true, seq, reason: None });
                                 }
                                 Err(msg) => {
@@ -1266,10 +1333,12 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                     }
                     InputCmd::ReleaseControl { seq } => {
                         do_release(&mut controlling, &mut conn, &mut held, &mut control, seq, None, true);
+                        lease_repeats = false;
                     }
                     InputCmd::RevokeControl { reason, ack } => {
                         let notify = controlling;
                         do_release(&mut controlling, &mut conn, &mut held, &mut control, 0, Some(reason), notify);
+                        lease_repeats = false;
                         if let Some(a) = ack {
                             *a.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
                             a.1.notify_all();
@@ -1278,7 +1347,8 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                     InputCmd::Events { events: mut batch, .. } => {
                         coalesce_moves(&mut batch);
                         let moved_pointer = has_pointer_motion(&batch);
-                        match send_synthetic_batch(&mut conn, &shared, &batch, Duration::from_secs(5)) {
+                        let owned = lease_repeats;
+                        match send_synthetic_batch(&mut conn, &shared, &batch, Duration::from_secs(5), &mut lease_repeats) {
                             SyntheticSendOutcome::Accepted => {
                                 held.apply_batch_in_order(&batch);
                                 if moved_pointer {
@@ -1291,6 +1361,11 @@ fn spawn_input_writer(shared: Arc<Shared>, mut control: ControlGuard) -> std::th
                                 held.record_presses_conservative(&batch);
                             }
                             SyntheticSendOutcome::Rejected | SyntheticSendOutcome::WriteFailed => {}
+                        }
+                        if owned && !lease_repeats {
+                            // A new connection's screen refused: it repeats the
+                            // lease's keys itself now, so the viewer stops.
+                            let _ = shared.send_server(&ServerMsg::RepeatsOwned { owned: false });
                         }
                     }
                 }
@@ -1330,6 +1405,9 @@ fn dispatch_client_msg(shared: &Shared, msg: ClientMsg) {
         ClientMsg::ControlSeq { on, seq } => {
             shared.push_control_cmd(if on { InputCmd::TakeControl { seq } } else { InputCmd::ReleaseControl { seq } });
         }
+        // (Before the Take Control it applies to: the queue's lock orders
+        // the two for the input writer.)
+        ClientMsg::OwnRepeats => shared.viewer_repeats.store(true, Ordering::Release),
         ClientMsg::Input { json_events } => {
             if shared.stats_on {
                 shared.trace.lock().unwrap_or_else(|e| e.into_inner()).input_stdin_us = shared.us_now();
@@ -1679,6 +1757,7 @@ fn stream_loop(name: &str) -> i32 {
         paint_closer: Mutex::new(None),
         input_q: Mutex::new(InputQueue::new()),
         input_cvar: Condvar::new(),
+        viewer_repeats: AtomicBool::new(false),
         session_pid: initial.pid,
         launch_token: initial.launch_token,
         screen_name: name.to_owned(),

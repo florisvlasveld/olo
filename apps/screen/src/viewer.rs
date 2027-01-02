@@ -1197,6 +1197,7 @@ fn host_caps_from_rex(host: &RexHost) -> Option<HostCapabilities> {
         history_purge: has(&["history-purge"]),
         control_lock: has(&["control-lock", "control_lock"]),
         screens_state: has(&["screens-state", "screens_state"]),
+        own_repeats: has(&["own-repeats"]),
     })
 }
 

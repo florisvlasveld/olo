@@ -67,6 +67,7 @@ pub const MSG_STATUS: u8 = 0x02;
 pub const MSG_SCREEN_GONE: u8 = 0x03;
 pub const MSG_CONTROL_STATE: u8 = 0x04;
 pub const MSG_WARNING: u8 = 0x05;
+pub const MSG_REPEATS_OWNED: u8 = 0x06;
 
 /// Client → server binary message tags (§3.1 live stream).
 pub const MSG_ACK: u8 = 0x10;
@@ -74,6 +75,7 @@ pub const MSG_INPUT: u8 = 0x11;
 pub const MSG_CONTROL: u8 = 0x12;
 pub const MSG_PAUSE: u8 = 0x13;
 pub const MSG_CONTROL_SEQ: u8 = 0x14;
+pub const MSG_OWN_REPEATS: u8 = 0x15;
 
 /// Server → client binary message tags (`olo-rex-link screen history-stream NAME`).
 pub const MSG_HISTORY_ACTIONS: u8 = 0x20;
@@ -619,6 +621,16 @@ pub enum ServerMsg {
     Warning {
         message: String,
     },
+    /// Whether the keys of the control lease repeat only when the viewer says
+    /// so (`{"type":"repeat"}` input events). Sent only to a viewer that sent
+    /// [`ClientMsg::OwnRepeats`]: right before each grant
+    /// ([`ServerMsg::Control`] with `held`), for the lease it grants, and with
+    /// `false` when a later connection's screen refuses. While `false`, the
+    /// screen repeats the lease's keys itself and the helper drops the
+    /// viewer's repeats.
+    RepeatsOwned {
+        owned: bool,
+    },
 }
 
 /// Message sent from desktop client to host (`olo-rex-link screen stream`).
@@ -644,6 +656,13 @@ pub enum ClientMsg {
         on: bool,
         seq: u64,
     },
+    /// The viewer sends the person's own key repeats, so the screen should
+    /// repeat the keys of its control leases only when told. Sent before the
+    /// stream's first Take Control, and only to a helper whose `--protocol`
+    /// lists `own-repeats`: an older helper ends the stream at a tag it
+    /// doesn't know. The helper answers with [`ServerMsg::RepeatsOwned`]
+    /// before each grant.
+    OwnRepeats,
 }
 
 /// Encode a [`ServerMsg`] into `(msg_type, payload)` after validating bounds.
@@ -688,6 +707,7 @@ pub fn encode_server_msg(msg: &ServerMsg) -> io::Result<(u8, Vec<u8>)> {
             }
             Ok((MSG_WARNING, payload))
         }
+        ServerMsg::RepeatsOwned { owned } => Ok((MSG_REPEATS_OWNED, vec![u8::from(*owned)])),
     }
 }
 
@@ -734,6 +754,11 @@ pub fn decode_server_msg(msg_type: u8, payload: &[u8]) -> io::Result<ServerMsg> 
             let message = std::str::from_utf8(payload).map_err(|e| invalid(format!("invalid warning UTF-8: {e}")))?.to_owned();
             Ok(ServerMsg::Warning { message })
         }
+        MSG_REPEATS_OWNED => match payload {
+            [0] => Ok(ServerMsg::RepeatsOwned { owned: false }),
+            [1] => Ok(ServerMsg::RepeatsOwned { owned: true }),
+            _ => Err(invalid("repeats_owned payload must be one byte, 0 or 1")),
+        },
         other => Err(invalid(format!("unknown server message type 0x{other:02x}"))),
     }
 }
@@ -758,6 +783,7 @@ pub fn max_server_payload_for(msg_type: u8) -> io::Result<u32> {
         MSG_SCREEN_GONE => Ok(MAX_GONE_PAYLOAD),
         MSG_CONTROL_STATE => Ok(MAX_STATUS_PAYLOAD),
         MSG_WARNING => Ok(MAX_STATUS_PAYLOAD),
+        MSG_REPEATS_OWNED => Ok(1),
         other => Err(invalid(format!("unknown server message type 0x{other:02x}"))),
     }
 }
@@ -815,6 +841,7 @@ pub fn encode_client_msg(msg: &ClientMsg) -> io::Result<(u8, Vec<u8>)> {
             buf.extend_from_slice(&seq.to_le_bytes());
             Ok((MSG_CONTROL_SEQ, buf))
         }
+        ClientMsg::OwnRepeats => Ok((MSG_OWN_REPEATS, Vec::new())),
     }
 }
 
@@ -829,6 +856,8 @@ pub fn validate_client_header(msg_type: u8, payload_len: u32) -> io::Result<()> 
         MSG_CONTROL_SEQ => Err(invalid(format!("control_seq payload length must be 9, got {payload_len}"))),
         MSG_PAUSE if payload_len == 1 => Ok(()),
         MSG_PAUSE => Err(invalid(format!("pause payload length must be 1, got {payload_len}"))),
+        MSG_OWN_REPEATS if payload_len == 0 => Ok(()),
+        MSG_OWN_REPEATS => Err(invalid(format!("own_repeats payload length must be 0, got {payload_len}"))),
         MSG_INPUT if payload_len <= MAX_CLIENT_PAYLOAD => Ok(()),
         MSG_INPUT => Err(invalid(format!("input payload length {payload_len} exceeds {MAX_CLIENT_PAYLOAD}"))),
         other => Err(invalid(format!("unknown client message type 0x{other:02x}"))),
@@ -864,6 +893,7 @@ pub fn decode_client_msg(msg_type: u8, payload: &[u8]) -> io::Result<ClientMsg> 
             1 => Ok(ClientMsg::Pause { paused: true }),
             v => Err(invalid(format!("invalid pause bool byte {v}"))),
         },
+        MSG_OWN_REPEATS => Ok(ClientMsg::OwnRepeats),
         _ => unreachable!(),
     }
 }

@@ -248,6 +248,7 @@ pub fn host_capabilities_for_live(live: &LiveHostScreens) -> Option<HostCapabili
         history_purge: has(&["history-purge", "history_purge"]),
         control_lock: has(&["control-lock", "control_lock"]),
         screens_state: has(&["screens-state", "screens_state"]),
+        own_repeats: has(&["own-repeats"]),
     })
 }
 
